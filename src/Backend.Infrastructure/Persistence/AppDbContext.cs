@@ -14,6 +14,7 @@ public class AppDbContext : DbContext
     public DbSet<UserRoleMap> UserRoles => Set<UserRoleMap>();
     public DbSet<OtpRequest> OtpRequests => Set<OtpRequest>();
     public DbSet<Station> Stations => Set<Station>();
+    public DbSet<Charger> Chargers => Set<Charger>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

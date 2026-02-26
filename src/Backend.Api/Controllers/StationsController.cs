@@ -1,4 +1,5 @@
 using Backend.Application.Services;
+using Backend.Domain.Enums;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Backend.Api.Controllers;
@@ -14,7 +15,7 @@ public class StationsController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> List(
         [FromQuery] string? search,
-        [FromQuery] string? status,
+        [FromQuery] StationStatus? status,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20,
         CancellationToken ct = default)

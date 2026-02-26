@@ -14,6 +14,7 @@ public interface IStationRepository
     );
 
     Task<Station?> FindByIdAsync(Guid id, CancellationToken ct);
+    Task<bool> ExistsByIdAsync(Guid id, CancellationToken ct);
     Task AddAsync(Station station, CancellationToken ct);
     Task SaveChangesAsync(CancellationToken ct);
 }

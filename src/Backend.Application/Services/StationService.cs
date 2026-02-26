@@ -11,21 +11,20 @@ public class StationService
 
     public StationService(IStationRepository stations) => _stations = stations;
 
-    public async Task<PagedStationResult<StationListItem>> ListAsync(
+    public async Task<PagedResult<StationListItem>> ListAsync(
         string? search,
-        string? status,
+        StationStatus? status,
         int page,
         int pageSize,
         CancellationToken ct)
     {
-        var parsedStatus = ParseNullableStatus(status);
-        var (stations, total) = await _stations.SearchAsync(search, parsedStatus, page, pageSize, ct);
+        var (stations, total) = await _stations.SearchAsync(search, status, page, pageSize, ct);
 
         var items = stations.Select(MapList).ToList();
 
         var finalPage = page <= 0 ? 1 : page;
         var finalPageSize = pageSize <= 0 ? 20 : Math.Min(pageSize, 100);
-        return new PagedStationResult<StationListItem>(finalPage, finalPageSize, total, items);
+        return new PagedResult<StationListItem>(finalPage, finalPageSize, total, items);
     }
 
     public async Task<StationDetailResponse> GetByIdAsync(Guid id, CancellationToken ct)
@@ -88,7 +87,7 @@ public class StationService
         var station = await _stations.FindByIdAsync(id, ct)
             ?? throw new InvalidOperationException("Station khong ton tai.");
 
-        station.Status = ParseRequiredStatus(req.Status);
+        station.Status = req.Status;
         await _stations.SaveChangesAsync(ct);
     }
 
@@ -108,7 +107,7 @@ public class StationService
             x.Address,
             x.Lat,
             x.Lng,
-            x.Status.ToString(),
+            x.Status,
             x.CreatedAt,
             x.UpdatedAt
         );
@@ -120,7 +119,7 @@ public class StationService
             x.Address,
             x.Lat,
             x.Lng,
-            x.Status.ToString(),
+            x.Status,
             x.CreatedAt,
             x.UpdatedAt
         );
@@ -131,13 +130,6 @@ public class StationService
             throw new InvalidOperationException("Name khong duoc rong.");
         if (string.IsNullOrWhiteSpace(req.Address))
             throw new InvalidOperationException("Address khong duoc rong.");
-    }
-
-    private static StationStatus ParseRequiredStatus(string status)
-    {
-        if (!Enum.TryParse<StationStatus>(status?.Trim(), true, out var parsed))
-            throw new InvalidOperationException("Status khong hop le.");
-        return parsed;
     }
 
     private static StationStatus? ParseNullableStatus(string? status)

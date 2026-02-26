@@ -11,5 +11,7 @@ public class Station : BaseEntity
     public decimal? Lat { get; set; }
     public decimal? Lng { get; set; }
     public StationStatus Status { get; set; } = StationStatus.ACTIVE;
+
+    public ICollection<Charger> Chargers { get; set; } = new List<Charger>();
 }
 

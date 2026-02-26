@@ -52,6 +52,13 @@ public class StationRepository : IStationRepository
     public Task<Station?> FindByIdAsync(Guid id, CancellationToken ct) =>
         _db.Stations.FirstOrDefaultAsync(x => x.Id == id, ct);
 
+    public async Task<bool> ExistsByIdAsync(Guid id, CancellationToken ct)
+    {
+        return await _db.Stations
+            .AsNoTracking()
+            .AnyAsync(x => x.Id == id, ct);
+    }
+
     public Task AddAsync(Station station, CancellationToken ct) =>
         _db.Stations.AddAsync(station, ct).AsTask();
 

@@ -1,3 +1,5 @@
+using Backend.Domain.Enums;
+
 namespace Backend.Application.DTOs.Stations;
 
 public record StationListItem(
@@ -6,7 +8,7 @@ public record StationListItem(
     string Address,
     decimal? Lat,
     decimal? Lng,
-    string Status,
+    StationStatus Status,
     DateTimeOffset CreatedAt,
     DateTimeOffset? UpdatedAt
 );
@@ -17,7 +19,7 @@ public record StationDetailResponse(
     string Address,
     decimal? Lat,
     decimal? Lng,
-    string Status,
+    StationStatus Status,
     DateTimeOffset CreatedAt,
     DateTimeOffset? UpdatedAt
 );
@@ -36,9 +38,9 @@ public record UpdateStationRequest(
     decimal? Lng
 );
 
-public record UpdateStationStatusRequest(string Status);
+public record UpdateStationStatusRequest(StationStatus Status);
 
-public record PagedStationResult<T>(
+public record PagedResult<T>(
     int Page,
     int PageSize,
     long Total,
