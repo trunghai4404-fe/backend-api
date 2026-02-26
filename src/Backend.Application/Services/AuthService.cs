@@ -1,0 +1,332 @@
+using Backend.Application.DTOs.Auth;
+using Backend.Application.Interfaces;
+using Backend.Domain.Entities;
+using Backend.Domain.Enums;
+
+namespace Backend.Application.Services;
+
+public class AuthService
+{
+    private readonly IUserRepository _users;
+    private readonly IOtpRepository _otps;
+    private readonly IPasswordHasher _hasher;
+    private readonly IJwtTokenService _jwt;
+    private readonly IEmailSender _email;
+
+    public AuthService(
+        IUserRepository users,
+        IOtpRepository otps,
+        IPasswordHasher hasher,
+        IJwtTokenService jwt,
+        IEmailSender email)
+    {
+        _users = users;
+        _otps = otps;
+        _hasher = hasher;
+        _jwt = jwt;
+        _email = email;
+    }
+
+    private static string Normalize(string value)
+    {
+        return value.Trim();
+    }
+
+    //Register and send OTP
+    public async Task RegisterAsync(RegisterRequest req, CancellationToken ct)
+    {
+
+        if (string.IsNullOrWhiteSpace(req.Phone) && string.IsNullOrWhiteSpace(req.Email))
+        {
+            throw new InvalidOperationException("Số điện thoại hoặc email là bắt buộc");
+        }
+        if (!string.IsNullOrWhiteSpace(req.Phone) && await _users.PhoneExistsAsync(req.Phone, ct))
+        {
+            throw new InvalidOperationException("Số điện thoại đã tồn tại");
+        }
+        if (!string.IsNullOrWhiteSpace(req.Email) && await _users.EmailExistsAsync(req.Email, ct))
+        {
+            throw new InvalidOperationException("Email đã tồn tại");
+        }
+
+
+        var user = new User
+        {
+            Id = Guid.NewGuid(),
+            Phone = string.IsNullOrWhiteSpace(req.Phone) ? null : req.Phone,
+            Email = string.IsNullOrWhiteSpace(req.Email) ? null : req.Email,
+            FullName = req.FullName?.Trim(),
+            PasswordHash = _hasher.HashPassword(req.Password),
+            IsVerified = false,
+            IsActive = true,
+        };
+
+        await _users.AddUserAsync(user, ct);
+        await _users.AddUserRoleAsync(new UserRoleMap
+        {
+            UserId = user.Id,
+            Role = UserRole.USER
+        }, ct);
+        await _users.SaveChangesAsync(ct);
+
+        // OTP (6 digits) 
+        var code = Random.Shared.Next(100000, 999999).ToString();
+        var otp = new OtpRequest
+        {
+            Id = Guid.NewGuid(),
+            UserId = user.Id,
+            Purpose = "REGISTER",
+            CodeHash = _hasher.HashPassword(code),
+            ExpiredAt = DateTimeOffset.UtcNow.AddMinutes(5),
+            AttemptCount = 0,
+        };
+
+        await _otps.AddAsync(otp, ct);
+
+        await _users.SaveChangesAsync(ct);
+        await _otps.SaveChangesAsync(ct);
+
+        Console.WriteLine($"[DEV OTP] REGISTER for {req.Phone ?? req.Email}: {code}");
+
+    }
+
+    //Request OTP resend
+    public async Task RequestOtpAsync(RequestOtpRequest req, CancellationToken ct)
+    {
+        var user = await _users.FindByPhoneOrEmailAsync(Normalize(req.PhoneOrEmail), ct)
+            ?? throw new InvalidOperationException("User không tồn tại.");
+
+        await CreateAndStoreOtpAsync(user, req.Purpose, ct);
+        await _otps.SaveChangesAsync(ct);
+    }
+    //Verify OTP
+    public async Task VerifyOtpAsync(VerifyOtpRequest req, CancellationToken ct)
+    {
+        var user = await _users.FindByPhoneOrEmailAsync(Normalize(req.PhoneOrEmail), ct)
+            ?? throw new InvalidOperationException("User không tồn tại.");
+
+        var otp = await _otps.GetLatestValidAsync(user.Id, req.Purpose, DateTimeOffset.UtcNow, ct)
+            ?? throw new InvalidOperationException("OTP không hợp lệ hoặc đã hết hạn.");
+
+        if (otp.AttemptCount >= 5)
+            throw new InvalidOperationException("OTP bị khóa do nhập sai quá nhiều lần.");
+
+        if (!_hasher.Verify(req.Code, otp.CodeHash))
+        {
+            otp.AttemptCount += 1;
+            await _otps.SaveChangesAsync(ct);
+            throw new InvalidOperationException("OTP không đúng.");
+        }
+
+        otp.VerifiedAt = DateTimeOffset.UtcNow;
+
+        if (req.Purpose == "REGISTER")
+        {
+            user.IsVerified = true;
+            await _users.SaveChangesAsync(ct);
+        }
+
+        await _otps.SaveChangesAsync(ct);
+    }
+
+    //Login
+    public async Task<AuthResponse> LoginAsync(LoginRequest req, CancellationToken ct)
+    {
+        var key = Normalize(req.PhoneOrEmail);
+        var user = await _users.FindByPhoneOrEmailAsync(key, ct)
+            ?? throw new InvalidOperationException("Sai tài khoản hoặc mật khẩu.");
+
+        if (!user.IsActive) throw new InvalidOperationException("Tài khoản đã bị khóa.");
+        if (!user.IsVerified) throw new InvalidOperationException("Tài khoản chưa xác thực OTP.");
+
+        if (!_hasher.Verify(req.Password, user.PasswordHash))
+            throw new InvalidOperationException("Sai tài khoản hoặc mật khẩu.");
+
+        var roles = await _users.GetUserRolesAsync(user.Id, ct);
+        var (token, expiresAt) = _jwt.CreateAccessToken(user, roles);
+
+        user.LastLoginAt = DateTimeOffset.UtcNow;
+        await _users.SaveChangesAsync(ct);
+
+        return new AuthResponse(token, expiresAt, user.Id.ToString(), roles);
+    }
+
+
+
+    //Change Password
+    public async Task ChangePasswordAsync(Guid userId, ChangePasswordRequest req, CancellationToken ct)
+    {
+        var user = await _users.FindByIdAsync(userId, ct) ?? throw new InvalidOperationException("Tài khoản không tồn tại.");
+        if (!_hasher.Verify(req.CurrentPassword, user.PasswordHash))
+        {
+            throw new InvalidOperationException("Mật khẩu hiện tại không đúng.");
+        }
+        user.PasswordHash = _hasher.HashPassword(req.NewPassword);
+        await _users.SaveChangesAsync(ct);
+    }
+
+    public async Task ForgotPasswordRequestOtpAsync(ForgotPasswordRequestOtp req, CancellationToken ct)
+    {
+        var user = await _users.FindByPhoneOrEmailAsync(Normalize(req.PhoneOrEmail), ct)
+            ?? throw new InvalidOperationException("User không tồn tại.");
+
+        await CreateAndStoreOtpAsync(user, "RESET_PASSWORD", ct);
+        await _otps.SaveChangesAsync(ct);
+    }
+
+    public async Task ForgotPasswordConfirmAsync(ForgotPasswordConfirm req, CancellationToken ct)
+    {
+        var user = await _users.FindByPhoneOrEmailAsync(Normalize(req.PhoneOrEmail), ct)
+            ?? throw new InvalidOperationException("User không tồn tại.");
+
+        var otp = await _otps.GetLatestValidAsync(user.Id, "RESET_PASSWORD", DateTimeOffset.UtcNow, ct)
+            ?? throw new InvalidOperationException("OTP không hợp lệ hoặc đã hết hạn.");
+
+        if (otp.AttemptCount >= 5)
+            throw new InvalidOperationException("OTP bị khóa do nhập sai quá nhiều lần.");
+
+        if (!_hasher.Verify(req.Code, otp.CodeHash))
+        {
+            otp.AttemptCount += 1;
+            await _otps.SaveChangesAsync(ct);
+            throw new InvalidOperationException("OTP không đúng.");
+        }
+
+        otp.VerifiedAt = DateTimeOffset.UtcNow;
+        user.PasswordHash = _hasher.HashPassword(req.NewPassword);
+
+        await _users.SaveChangesAsync(ct);
+        await _otps.SaveChangesAsync(ct);
+    }
+    private async Task CreateAndStoreOtpAsync(User user, string purpose, CancellationToken ct)
+    {
+        var code = Random.Shared.Next(100000, 999999).ToString();
+        var otp = new OtpRequest
+        {
+            Id = Guid.NewGuid(),
+            UserId = user.Id,
+            Purpose = purpose,
+            CodeHash = _hasher.HashPassword(code),
+            ExpiredAt = DateTimeOffset.UtcNow.AddMinutes(5),
+            AttemptCount = 0
+        };
+
+        await _otps.AddAsync(otp, ct);
+
+
+
+        //Send OTP via Email
+        if (!string.IsNullOrWhiteSpace(user.Email))
+        {
+            var subject = "";
+            if (purpose == "VERIFY_INFO_CHANGE")
+            {
+                subject = "OTP xác thực đổi thông tin";
+            }
+            else if (purpose == "RESET_PASSWORD")
+            {
+                subject = "OTP đặt lại mật khẩu";
+            }
+            else if (purpose == "REGISTER")
+            {
+                subject = "OTP xác thực tài khoản";
+            }
+            var html = $@"
+            <div style='font-family:Arial'>
+              <h2>Smart Charging OTP</h2>
+              <p>Mã OTP của bạn là:</p>
+              <div style='font-size:28px;font-weight:bold;letter-spacing:3px'>{code}</div>
+              <p>Mã có hiệu lực trong <b>5 phút</b>.</p>
+            </div>";
+
+
+            await _email.SendAsync(user.Email, subject, html, ct);
+        }
+        //log OTP 
+        Console.WriteLine($"[DEV OTP] {purpose} for {(user.Phone ?? user.Email)}: {code}");
+    }
+
+
+    public async Task RequestEmailChangeOtpAsync(User user, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(user.PendingEmail))
+            throw new InvalidOperationException("Không có email chờ xác thực.");
+
+        await CreateAndStoreOtpAsync(user, "VERIFY_INFO_CHANGE", ct);
+        await _otps.SaveChangesAsync(ct);
+    }
+
+    public async Task VerifyEmailChangeAsync(Guid userId, string code, CancellationToken ct)
+    {
+        var user = await _users.FindByIdAsync(userId, ct)
+            ?? throw new InvalidOperationException("User không tồn tại.");
+
+        if (string.IsNullOrWhiteSpace(user.PendingEmail))
+            throw new InvalidOperationException("Không có email chờ xác thực.");
+
+        var otp = await _otps.GetLatestValidAsync(
+            user.Id, "VERIFY_EMAIL_CHANGE", DateTimeOffset.UtcNow, ct)
+            ?? throw new InvalidOperationException("OTP không hợp lệ.");
+
+        if (!_hasher.Verify(code, otp.CodeHash))
+            throw new InvalidOperationException("OTP không đúng.");
+
+        otp.VerifiedAt = DateTimeOffset.UtcNow;
+
+        // ✅ COMMIT EMAIL
+        user.Email = user.PendingEmail.Trim();
+        user.PendingEmail = null;
+        user.IsVerified = true;
+
+        await _users.SaveChangesAsync(ct);
+        await _otps.SaveChangesAsync(ct);
+    }
+
+
+    public async Task RequestPhoneChangeOtpAsync(User user, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(user.Email))
+            throw new InvalidOperationException("Không có email để gửi OTP.");
+
+        if (string.IsNullOrWhiteSpace(user.PendingPhone))
+            throw new InvalidOperationException("Không có số điện thoại chờ xác thực.");
+
+        await CreateAndStoreOtpAsync(user, "VERIFY_INFO_CHANGE", ct);
+        await _otps.SaveChangesAsync(ct);
+    }
+
+    public async Task VerifyPhoneChangeAsync(Guid userId, string code, CancellationToken ct)
+    {
+        var user = await _users.FindByIdAsync(userId, ct)
+            ?? throw new InvalidOperationException("User không tồn tại.");
+
+        if (string.IsNullOrWhiteSpace(user.PendingPhone))
+            throw new InvalidOperationException("Không có số điện thoại chờ xác thực.");
+
+        var otp = await _otps.GetLatestValidAsync(user.Id, "VERIFY_INFO_CHANGE", DateTimeOffset.UtcNow, ct)
+            ?? throw new InvalidOperationException("OTP không hợp lệ hoặc đã hết hạn.");
+
+        if (otp.AttemptCount >= 5)
+            throw new InvalidOperationException("OTP bị khóa do nhập sai quá nhiều lần.");
+
+        if (!_hasher.Verify(code, otp.CodeHash))
+        {
+            otp.AttemptCount += 1;
+            await _otps.SaveChangesAsync(ct);
+            throw new InvalidOperationException("OTP không đúng.");
+        }
+
+        otp.VerifiedAt = DateTimeOffset.UtcNow;
+
+        // ✅ commit phone
+        user.Phone = user.PendingPhone.Trim();
+        user.PendingPhone = null;
+
+        await _users.SaveChangesAsync(ct);
+        await _otps.SaveChangesAsync(ct);
+    }
+
+}
+
+
+
