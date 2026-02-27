@@ -55,14 +55,25 @@ builder.Services.AddScoped<UserService>();
 builder.Services.AddScoped<AdminUserService>();
 builder.Services.AddScoped<StationService>();
 builder.Services.AddScoped<ChargerService>();
+builder.Services.AddScoped<InvoiceService>();
+builder.Services.AddScoped<TelemetryService>();
+builder.Services.AddScoped<CommandService>();
+builder.Services.AddScoped<ChargingSessionService>();
+builder.Services.AddHttpContextAccessor();
 
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<IOtpRepository, OtpRepository>();
 builder.Services.AddScoped<IStationRepository, StationRepository>();
 builder.Services.AddScoped<IChargerRepository, ChargerRepository>();
+builder.Services.AddScoped<IInvoiceRepository, InvoiceRepository>();
+builder.Services.AddScoped<IChargingSessionRepository, ChargingSessionRepository>();
+builder.Services.AddScoped<IChargerCommandRepository, ChargerCommandRepository>();
+builder.Services.AddScoped<IChargingTelemetryRepository, ChargingTelemetryRepository>();
 
 builder.Services.AddScoped<IPasswordHasher, BcryptPasswordHasher>();
 builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
+builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
+builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 
 builder.Services.Configure<EmailSettings>(builder.Configuration.GetSection("Email"));
 builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();

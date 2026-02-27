@@ -7,17 +7,37 @@ Tài liệu này là backlog kỹ thuật để hoàn thành các API theo `smar
 - `Backend.Infrastructure`
 - `Backend.Api`
 
-Ngày cập nhật: 2026-02-25.
+Ngày cập nhật: 2026-02-27.
 
 ## 1) Hiện trạng backend
 
-Đã có sẵn:
+Đã có sẵn (theo code hiện tại):
 
 - `api/v1/auth/*` (register, request-otp, verify-otp, login, change-password, forgot-password)
-- `api/v1/users/me` (get/update profile, verify email/phone change)
+- `api/v1/users/me/*` (get/update profile, verify email/phone change)
 - `api/v1/admin/users/*` (list/get/update status/get roles/update roles)
+- `api/v1/stations/*` + `api/v1/admin/stations/*` (public read + admin CRUD)
+- `api/v1/chargers/{id}` + `api/v1/admin/chargers/*` (charger detail + admin CRUD)
+- `api/v1/charging-sessions/*` (list/create/get/start/pause/resume/stop)
+- `POST /api/v1/chargers/{chargerCode}/telemetry`
+- `POST /api/v1/chargers/{chargerCode}/commands/{commandId}/ack`
+- `Backend.Infrastructure`: Đã tích hợp `MqttWorker` (Background Service) để duy trì kết nối bền vững với Mosquitto Broker.
+- `MQTT Topics`: Đã quy hoạch hệ thống Topic chuẩn cho thiết bị:
+  - `chargers/+/heartbeat` (Sub): Cập nhật trạng thái Online/Offline.
+  - `chargers/+/telemetry` (Sub): Thu thập dữ liệu điện năng realtime.
+  - `chargers/+/commands` (Pub): Gửi lệnh điều khiển xuống ESP32.
+  - `chargers/+/commands/ack` (Sub): Xác nhận thực thi lệnh để chốt phiên sạc/tạo hóa đơn.
 
-Mới đang cover một phần nhỏ schema (`users`, `user_roles`, `otp_requests`). Các bảng còn lại cần bổ sung API.
+Ghi nhận thêm:
+
+- Đã có logic tạo `invoice` tự động khi `STOP` command được ACK thành công (trong `CommandService`).
+
+Đánh giá nhanh Phase 1:
+
+- Chưa hoàn tất 100%.
+- Thiếu các API quan trọng: `GET /stations/{stationId}/chargers`, `GET /chargers/{chargerCode}/commands/pending`.
+- Chưa có heartbeat API (`POST /chargers/{chargerCode}/heartbeat`, `GET /admin/chargers/{id}/heartbeats`).
+- Một số yêu cầu hardening chưa khớp plan (ví dụ phân quyền owner/admin cho charging sessions, auth cho device endpoints).
 
 ## 2) Phạm vi bảng dữ liệu cần cover
 
@@ -110,12 +130,17 @@ Cần bổ sung:
 
 Bảng liên quan: `stations`.
 
+Đã có:
+
 - `GET /stations`
   - Public/User
-  - Filter: `search`, `status`, `lat`, `lng`, `radiusKm`
+  - Filter đang có: `search`, `status`, `page`, `pageSize`
 - `GET /stations/{id}`
   - Public/User
-  - Trả về thông tin trạm + summary số charger
+- `GET /admin/stations`
+  - Role: `ADMIN`/`OPERATOR`
+- `GET /admin/stations/{id}`
+  - Role: `ADMIN`/`OPERATOR`
 - `POST /admin/stations`
   - Role: `ADMIN`/`OPERATOR`
 - `PUT /admin/stations/{id}`
@@ -123,7 +148,13 @@ Bảng liên quan: `stations`.
 - `PUT /admin/stations/{id}/status`
   - Role: `ADMIN`/`OPERATOR`
 - `DELETE /admin/stations/{id}`
-  - Role: `ADMIN` (soft delete bằng status)
+  - Role: `ADMIN`/`OPERATOR` (hiện tại theo code)
+
+Cần bổ sung/hoàn thiện:
+
+- Mở rộng filter geo cho `GET /stations`: `lat`, `lng`, `radiusKm`.
+- Bổ sung summary số charger trong response `GET /stations/{id}`.
+- Nếu cần đúng matrix phân quyền ban đầu: tách riêng `DELETE /admin/stations/{id}` cho `ADMIN`.
 
 Tables: `stations`.
 
@@ -131,20 +162,31 @@ Tables: `stations`.
 
 Bảng liên quan: `chargers`, `charger_heartbeats`.
 
-- `GET /stations/{stationId}/chargers`
-  - Public/User
-  - Danh sách charger theo trạm
+Đã có:
+
 - `GET /chargers/{id}`
   - Public/User
   - Chi tiết charger, trạng thái, giá/kWh
+- `GET /admin/chargers`
+  - Role: `ADMIN`/`OPERATOR`
+- `GET /admin/chargers/{id}`
+  - Role: `ADMIN`/`OPERATOR`
 - `POST /admin/chargers`
   - Role: `ADMIN`/`OPERATOR`
 - `PUT /admin/chargers/{id}`
   - Role: `ADMIN`/`OPERATOR`
 - `PUT /admin/chargers/{id}/status`
   - Role: `ADMIN`/`OPERATOR`
+- `DELETE /admin/chargers/{id}`
+  - Role: `ADMIN`/`OPERATOR`
+
+Cần bổ sung:
+
+- `GET /stations/{stationId}/chargers`
+  - Public/User
+  - Danh sách charger theo trạm (service/repository đã có, chưa map endpoint controller)
 - `POST /chargers/{chargerCode}/heartbeat`
-  - Device (API key/JWT thiết bị)
+  - Device
   - Ghi `charger_heartbeats`, cập nhật `chargers.last_seen_at`
 - `GET /admin/chargers/{id}/heartbeats`
   - Role: `ADMIN`/`OPERATOR`
@@ -156,51 +198,41 @@ Tables: `chargers`, `charger_heartbeats`.
 
 Bảng liên quan: `charging_sessions`, `charging_telemetry`, `charger_commands`.
 
+Đã có:
+
 User flow:
 
+- `GET /charging-sessions`
+  - Filter đang có: `userId`, `chargerId`, `state`, `from`, `to`, `page`, `pageSize`
 - `POST /charging-sessions`
-  - Role: `USER`
-  - Tạo session (`chargerId`, optional `targetAmount`)
-  - Validate charger available
+  - Tạo session (`chargerId`, optional `targetAmount`), validate charger available
 - `GET /charging-sessions/{id}`
-  - Role: owner user / `ADMIN` / `OPERATOR`
-- `GET /users/me/charging-sessions`
-  - Role: `USER`
-  - Lịch sử session của user
 - `POST /charging-sessions/{id}/start`
-  - Role: owner user
   - Tạo command `START`
 - `POST /charging-sessions/{id}/pause`
-  - Role: owner user
   - Tạo command `PAUSE`
 - `POST /charging-sessions/{id}/resume`
-  - Role: owner user
   - Tạo command `RESUME`
 - `POST /charging-sessions/{id}/stop`
-  - Role: owner user
   - Tạo command `STOP`
 
 Device/integration flow:
 
 - `POST /chargers/{chargerCode}/telemetry`
-  - Device
-  - Lưu telemetry, tính `energy_kwh`, `cost`, cập nhật `charging_sessions.updated_at`
+  - Lưu telemetry, tính `energy_kwh`, `cost`
 - `POST /chargers/{chargerCode}/commands/{commandId}/ack`
-  - Device
   - Cập nhật status command: `ACKED`/`FAILED` + payload
+- Logic đã có: khi ACK `STOP` thành công sẽ tạo `invoice` nếu chưa tồn tại và chuyển session sang `BILLED`
+
+Cần bổ sung:
+
+- `GET /users/me/charging-sessions` (alias riêng cho user history, nếu muốn giữ đúng design ban đầu)
 - `GET /chargers/{chargerCode}/commands/pending`
-  - Device
-  - Pull command cho charger (nếu không dùng MQTT push)
-
-Admin monitoring:
-
+  - Device pull command (khi chưa dùng MQTT push)
 - `GET /admin/charging-sessions`
-  - Role: `ADMIN`/`OPERATOR`
-  - Filter theo `state`, `chargerId`, `userId`, `from`, `to`
 - `GET /admin/charging-sessions/{id}/telemetry`
-  - Role: `ADMIN`/`OPERATOR`
 - `GET /admin/charging-sessions/{id}/commands`
-  - Role: `ADMIN`/`OPERATOR`
+- Hoàn thiện authorization matrix owner/admin/operator đúng theo plan.
 
 Tables: `charging_sessions`, `charging_telemetry`, `charger_commands`.
 
@@ -327,16 +359,32 @@ Api/Controllers:
 
 Phase 1 - Core charging (ưu tiên cao):
 
-- Stations, Chargers (read + admin CRUD)
-- ChargingSessions start/pause/resume/stop
-- Telemetry ingest + command ack
-- Tạo invoice từ session stop
+- [x] Stations (public read + admin CRUD, còn thiếu geo filter/charger summary)
+- [ ] Chargers read + admin CRUD đầy đủ theo plan (thiếu `GET /stations/{stationId}/chargers`)
+- [x] ChargingSessions start/pause/resume/stop
+- [ ] Telemetry ingest + command flow đầy đủ (đã có ingest + ack, thiếu `GET /chargers/{chargerCode}/commands/pending`)
+- [x] Tạo invoice từ session stop (đã có ở ACK STOP)
+
+### Phase 1 - IoT & Device Hardening (Bổ sung)
+
+- [ ] **MqttBackgroundService**: Hoàn thiện logic xử lý tin nhắn tại Infrastructure.
+- [ ] **SignalR Hub integration**: Đẩy dữ liệu từ MQTT Telemetry trực tiếp tới Flutter Client.
+- [ ] `GET /api/v1/stations/nearby`: Tìm trạm sạc quanh vị trí GPS (Spatial query).
+- [ ] `GET /api/v1/stations/{stationId}/chargers`: Lấy danh sách trụ sạc kèm trạng thái Realtime.
+- [ ] `GET /api/v1/admin/chargers/monitoring`: Dashboard giám sát trạng thái kết nối (Last Seen) của toàn bộ trụ sạc.
 
 Phase 2 - Payment/Wallet:
 
 - Wallet read/topup
 - Pay invoice with wallet
 - Payment transaction + webhook mock
+
+### Phase 2 - Payment & Wallet (Bổ sung chi tiết)
+
+- [ ] `GET /api/v1/wallets/me`: Xem số dư ví và lịch sử giao dịch (`wallet_transactions`).
+- [ ] `POST /api/v1/wallets/topup`: Tích hợp VNPAY Sandbox để nạp tiền vào ví.
+- [ ] `POST /api/v1/invoices/{id}/pay`: Logic trừ tiền ví nội bộ (Debit transaction) và cập nhật trạng thái hóa đơn thành `PAID`.
+- [ ] **Automated Billing**: Logic tự động chuyển Session sang `BILLED` và tạo `Invoice` ngay khi nhận được ACK STOP từ MQTT.
 
 Phase 3 - Notification + Device:
 
@@ -367,12 +415,23 @@ Mỗi endpoint được coi là xong khi đạt đủ các tiêu chí:
 - [x] Auth APIs
 - [x] User profile APIs cơ bản
 - [x] Admin users APIs cơ bản
-- [ ] Stations APIs
-- [ ] Chargers APIs
-- [ ] Charging sessions APIs
-- [ ] Telemetry + commands APIs
+- [x] Stations APIs
+- [x] Chargers APIs
+- [x] Charging sessions APIs
+- [ ] Telemetry + commands APIs (partial: đã có telemetry ingest + ack, thiếu pending command pull + admin monitoring endpoints)
 - [ ] Invoice APIs
 - [ ] Wallet APIs
 - [ ] Payment APIs
 - [ ] Notification APIs
 - [ ] Heartbeat APIs
+
+## 9) Hardware Simulator (ESP32 - PlatformIO)
+
+Hệ thống sử dụng thiết bị giả lập dựa trên vi điều khiển ESP32 để mô phỏng thực tế:
+
+- **Ngôn ngữ**: C++ (Arduino Framework).
+- **Thư viện**: `PubSubClient` (MQTT), `ArduinoJson`, `time.h` (NTP Sync).
+- **Cơ chế**:
+  - Sử dụng **NTP Server** để đồng bộ giờ quốc tế (UTC), gửi kèm bản tin dưới định dạng ISO8601.
+  - **Telemetry Loop**: Tự động tính toán công suất (W) và điện năng tích lũy (Wh) dựa trên công thức vật lý để gửi về Backend mỗi 3 giây.
+  - **Command Handler**: Lắng nghe và phản hồi tức thời (ACK) các lệnh từ Server theo trạng thái `SUCCESS`/`FAILED`.

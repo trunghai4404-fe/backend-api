@@ -2,6 +2,8 @@ using Microsoft.EntityFrameworkCore;
 using Backend.Domain.Common;
 using Backend.Domain.Entities;
 using Backend.Domain.Enums;
+using Backend.Infrastructure.Persistence.Configurations;
+using Microsoft.Net.Http.Headers;
 
 namespace Backend.Infrastructure.Persistence;
 
@@ -15,11 +17,21 @@ public class AppDbContext : DbContext
     public DbSet<OtpRequest> OtpRequests => Set<OtpRequest>();
     public DbSet<Station> Stations => Set<Station>();
     public DbSet<Charger> Chargers => Set<Charger>();
+    public DbSet<ChargingSession> ChargingSessions => Set<ChargingSession>();
+    public DbSet<Invoice> Invoices => Set<Invoice>();
+    public DbSet<ChargerCommand> ChargerCommands => Set<ChargerCommand>();
+    public DbSet<ChargingTelemetry> ChargingTelemetry => Set<ChargingTelemetry>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasPostgresEnum<UserRole>();
         modelBuilder.HasPostgresEnum<StationStatus>();
+        modelBuilder.ApplyConfiguration(new StationConfig());
+        modelBuilder.ApplyConfiguration(new ChargerConfig());
+        modelBuilder.ApplyConfiguration(new ChargingSessionConfig());
+        modelBuilder.ApplyConfiguration(new InvoiceConfig());
+        modelBuilder.ApplyConfiguration(new ChargerCommandConfig());
+        modelBuilder.ApplyConfiguration(new ChargingTelemetryConfig());
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
     }
 

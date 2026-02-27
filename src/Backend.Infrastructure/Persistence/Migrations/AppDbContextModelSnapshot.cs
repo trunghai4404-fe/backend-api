@@ -88,6 +88,287 @@ namespace Backend.Infrastructure.Persistence.Migrations
                     b.ToTable("chargers", (string)null);
                 });
 
+            modelBuilder.Entity("Backend.Domain.Entities.ChargerCommand", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime?>("AckedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("acked_at");
+
+                    b.Property<Guid>("ChargerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("charger_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<string>("ErrorMessage")
+                        .HasColumnType("text")
+                        .HasColumnName("error_message");
+
+                    b.Property<DateTime?>("FailedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("failed_at");
+
+                    b.Property<string>("RequestPayload")
+                        .HasColumnType("text")
+                        .HasColumnName("request_payload");
+
+                    b.Property<DateTime>("RequestedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("requested_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<string>("ResponsePayload")
+                        .HasColumnType("text")
+                        .HasColumnName("response_payload");
+
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("session_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("type");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("updated_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChargerId");
+
+                    b.HasIndex("SessionId");
+
+                    b.HasIndex("ChargerId", "Status");
+
+                    b.ToTable("charger_commands", (string)null);
+                });
+
+            modelBuilder.Entity("Backend.Domain.Entities.ChargingSession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ChargerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("charger_id");
+
+                    b.Property<decimal>("Cost")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(12,2)")
+                        .HasDefaultValue(0m)
+                        .HasColumnName("cost");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasDefaultValue("VND")
+                        .HasColumnName("currency");
+
+                    b.Property<DateTime?>("EndAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("end_at");
+
+                    b.Property<decimal>("EnergyKwh")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(12,6)")
+                        .HasDefaultValue(0m)
+                        .HasColumnName("energy_kwh");
+
+                    b.Property<decimal?>("LastEnergyWhTotal")
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("last_energy_wh_total");
+
+                    b.Property<DateTime?>("StartAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("start_at");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasDefaultValue("CREATED")
+                        .HasColumnName("state");
+
+                    b.Property<decimal?>("TargetAmount")
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("target_amount");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("updated_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChargerId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("charging_sessions", (string)null);
+                });
+
+            modelBuilder.Entity("Backend.Domain.Entities.ChargingTelemetry", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<Guid>("ChargerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("charger_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<decimal?>("Current")
+                        .HasColumnType("numeric(12,3)")
+                        .HasColumnName("current");
+
+                    b.Property<decimal>("EnergyWhTotal")
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("energy_wh_total");
+
+                    b.Property<string>("PayloadJson")
+                        .HasColumnType("text")
+                        .HasColumnName("payload_json");
+
+                    b.Property<decimal?>("PowerW")
+                        .HasColumnType("numeric(18,3)")
+                        .HasColumnName("power_w");
+
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("session_id");
+
+                    b.Property<decimal?>("TemperatureC")
+                        .HasColumnType("numeric(12,3)")
+                        .HasColumnName("temperature_c");
+
+                    b.Property<DateTime>("Ts")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("ts");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("updated_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<decimal?>("Voltage")
+                        .HasColumnType("numeric(12,3)")
+                        .HasColumnName("voltage");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SessionId");
+
+                    b.HasIndex("ChargerId", "Ts");
+
+                    b.ToTable("charging_telemetry", (string)null);
+                });
+
+            modelBuilder.Entity("Backend.Domain.Entities.Invoice", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasDefaultValue("VND")
+                        .HasColumnName("currency");
+
+                    b.Property<DateTime?>("PaidAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("paid_at");
+
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("session_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasDefaultValue("UNPAID")
+                        .HasColumnName("status");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("updated_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SessionId")
+                        .IsUnique();
+
+                    b.ToTable("invoices", (string)null);
+                });
+
             modelBuilder.Entity("Backend.Domain.Entities.OtpRequest", b =>
                 {
                     b.Property<Guid>("Id")
@@ -279,6 +560,66 @@ namespace Backend.Infrastructure.Persistence.Migrations
                     b.Navigation("Station");
                 });
 
+            modelBuilder.Entity("Backend.Domain.Entities.ChargerCommand", b =>
+                {
+                    b.HasOne("Backend.Domain.Entities.Charger", "Charger")
+                        .WithMany()
+                        .HasForeignKey("ChargerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Backend.Domain.Entities.ChargingSession", "Session")
+                        .WithMany()
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Charger");
+
+                    b.Navigation("Session");
+                });
+
+            modelBuilder.Entity("Backend.Domain.Entities.ChargingSession", b =>
+                {
+                    b.HasOne("Backend.Domain.Entities.Charger", "Charger")
+                        .WithMany()
+                        .HasForeignKey("ChargerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Charger");
+                });
+
+            modelBuilder.Entity("Backend.Domain.Entities.ChargingTelemetry", b =>
+                {
+                    b.HasOne("Backend.Domain.Entities.Charger", "Charger")
+                        .WithMany()
+                        .HasForeignKey("ChargerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Backend.Domain.Entities.ChargingSession", "Session")
+                        .WithMany()
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Charger");
+
+                    b.Navigation("Session");
+                });
+
+            modelBuilder.Entity("Backend.Domain.Entities.Invoice", b =>
+                {
+                    b.HasOne("Backend.Domain.Entities.ChargingSession", "Session")
+                        .WithOne("Invoice")
+                        .HasForeignKey("Backend.Domain.Entities.Invoice", "SessionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Session");
+                });
+
             modelBuilder.Entity("Backend.Domain.Entities.OtpRequest", b =>
                 {
                     b.HasOne("Backend.Domain.Entities.User", "User")
@@ -299,6 +640,11 @@ namespace Backend.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Backend.Domain.Entities.ChargingSession", b =>
+                {
+                    b.Navigation("Invoice");
                 });
 
             modelBuilder.Entity("Backend.Domain.Entities.Station", b =>

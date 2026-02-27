@@ -1,0 +1,93 @@
+using Backend.Application.DTOs.ChargingSessions;
+using Backend.Application.Interfaces;
+using Backend.Domain.Entities;
+using Backend.Domain.Enums;
+
+namespace Backend.Application.Services;
+
+public class ChargingSessionService
+{
+    private readonly IChargingSessionRepository _sessions;
+    private readonly IChargerRepository _chargers;
+    private readonly IInvoiceRepository _invoices;
+    private readonly ICurrentUserService _currentUsers;
+
+    public ChargingSessionService(IChargingSessionRepository sessions, IChargerRepository chargers, IInvoiceRepository invoices, ICurrentUserService currentUsers)
+    {
+        _sessions = sessions;
+        _chargers = chargers;
+        _invoices = invoices;
+        _currentUsers = currentUsers;
+    }
+
+    public async Task<SessionDetailResponse> CreateAsync(CreateSessionRequest req, CancellationToken ct)
+    {
+        var userId = _currentUsers.UserId
+            ?? throw new UnauthorizedAccessException("Người dùng chưa đăng nhập.");
+
+        var charger = await _chargers.FindByIdAsync(req.ChargerId, ct)
+            ?? throw new InvalidOperationException("Charger không tồn tại.");
+
+        if (charger.Status != ChargerStatus.AVAILABLE)
+            throw new InvalidOperationException("Charger không sẵn sàng.");
+
+        var session = new ChargingSession
+        {
+            Id = Guid.NewGuid(),
+            UserId = userId,
+            ChargerId = charger.Id,
+            State = SessionState.CREATED,
+            TargetAmount = req.TargetAmount,
+            Currency = "VND"
+        };
+
+        await _sessions.AddAsync(session, ct);
+        await _sessions.SaveChangesAsync(ct);
+
+        return ToDetail(session, invoiceId: null);
+    }
+
+    public async Task<PagedResult<SessionListItem>> ListAsync(
+        Guid? userId,
+        Guid? chargerId,
+        SessionState? state,
+        DateTime? from,
+        DateTime? to,
+        int page,
+        int pageSize,
+        CancellationToken ct
+    )
+    {
+        var (sessions, total) = await _sessions.SearchAsync(userId, chargerId, state, from, to, page, pageSize, ct);
+        var items = sessions.Select(x => new SessionListItem(
+            x.Id,
+            x.ChargerId,
+            x.State,
+            x.StartAt,
+            x.EndAt,
+            x.EnergyKwh,
+            x.Cost,
+            x.CreatedAt,
+            x.UpdatedAt
+        )).ToList();
+        return new PagedResult<SessionListItem>(page, pageSize, total, items);
+
+    }
+    public async Task<SessionDetailResponse?> GetByIdAsync(Guid id, CancellationToken ct)
+    {
+        var s = await _sessions.FindByIdAsync(id, ct);
+        if (s == null) return null;
+
+        var inv = await _invoices.FindBySessionIdAsync(id, ct);
+        return ToDetail(s, inv?.Id);
+    }
+    private static SessionDetailResponse ToDetail(ChargingSession s, Guid? invoiceId)
+        => new(
+            s.Id, s.UserId, s.ChargerId, s.State,
+            s.StartAt, s.EndAt,
+            s.EnergyKwh, s.Cost,
+            s.TargetAmount, s.Currency,
+            s.CreatedAt, s.UpdatedAt,
+            invoiceId
+        );
+}
