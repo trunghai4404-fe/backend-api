@@ -7,7 +7,7 @@ public record InvoiceResponse(
     Guid SessionId,
     Guid UserId,
     decimal Amount,
-    string Currenct,
+    string Currency,
     InvoiceStatus Status,
     DateTime CreatedAt
 );

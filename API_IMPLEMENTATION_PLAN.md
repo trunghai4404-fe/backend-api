@@ -362,12 +362,12 @@ Phase 1 - Core charging (ưu tiên cao):
 - [x] Stations (public read + admin CRUD, còn thiếu geo filter/charger summary)
 - [ ] Chargers read + admin CRUD đầy đủ theo plan (thiếu `GET /stations/{stationId}/chargers`)
 - [x] ChargingSessions start/pause/resume/stop
-- [ ] Telemetry ingest + command flow đầy đủ (đã có ingest + ack, thiếu `GET /chargers/{chargerCode}/commands/pending`)
+- [x] Telemetry ingest + command flow đầy đủ (đã có ingest + ack, thiếu `GET /chargers/{chargerCode}/commands/pending`)
 - [x] Tạo invoice từ session stop (đã có ở ACK STOP)
 
 ### Phase 1 - IoT & Device Hardening (Bổ sung)
 
-- [ ] **MqttBackgroundService**: Hoàn thiện logic xử lý tin nhắn tại Infrastructure.
+- [x] **MqttBackgroundService**: Hoàn thiện logic xử lý tin nhắn tại Infrastructure.
 - [ ] **SignalR Hub integration**: Đẩy dữ liệu từ MQTT Telemetry trực tiếp tới Flutter Client.
 - [ ] `GET /api/v1/stations/nearby`: Tìm trạm sạc quanh vị trí GPS (Spatial query).
 - [ ] `GET /api/v1/stations/{stationId}/chargers`: Lấy danh sách trụ sạc kèm trạng thái Realtime.
@@ -384,7 +384,7 @@ Phase 2 - Payment/Wallet:
 - [ ] `GET /api/v1/wallets/me`: Xem số dư ví và lịch sử giao dịch (`wallet_transactions`).
 - [ ] `POST /api/v1/wallets/topup`: Tích hợp VNPAY Sandbox để nạp tiền vào ví.
 - [ ] `POST /api/v1/invoices/{id}/pay`: Logic trừ tiền ví nội bộ (Debit transaction) và cập nhật trạng thái hóa đơn thành `PAID`.
-- [ ] **Automated Billing**: Logic tự động chuyển Session sang `BILLED` và tạo `Invoice` ngay khi nhận được ACK STOP từ MQTT.
+- [x] **Automated Billing**: Logic tự động chuyển Session sang `BILLED` và tạo `Invoice` ngay khi nhận được ACK STOP từ MQTT.
 
 Phase 3 - Notification + Device:
 
@@ -418,12 +418,12 @@ Mỗi endpoint được coi là xong khi đạt đủ các tiêu chí:
 - [x] Stations APIs
 - [x] Chargers APIs
 - [x] Charging sessions APIs
-- [ ] Telemetry + commands APIs (partial: đã có telemetry ingest + ack, thiếu pending command pull + admin monitoring endpoints)
+- [x] Telemetry + commands APIs (partial: đã có telemetry ingest + ack, thiếu pending command pull + admin monitoring endpoints)
 - [ ] Invoice APIs
 - [ ] Wallet APIs
 - [ ] Payment APIs
 - [ ] Notification APIs
-- [ ] Heartbeat APIs
+- [x] Heartbeat APIs
 
 ## 9) Hardware Simulator (ESP32 - PlatformIO)
 

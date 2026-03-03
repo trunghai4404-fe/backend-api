@@ -9,9 +9,15 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Backend.Application.Interfaces;
 using Backend.Infrastructure.Repositories;
 using Backend.Infrastructure.Email;
+using Backend.Application.Mqtt;
+using Backend.Application.Mqtt.Handlers;
+using Backend.Infrastructure.Messaging.Mqtt;
+using MQTTnet;
+using MQTTnet.Extensions.ManagedClient;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.Services.Configure<MqttOptions>(builder.Configuration.GetSection("Mqtt"));
 
 builder.Services.AddControllers();
 
@@ -25,7 +31,7 @@ builder.Services.AddSwaggerGen(c =>
         Scheme = "Bearer",
         BearerFormat = "JWT",
         In = Microsoft.OpenApi.Models.ParameterLocation.Header,
-        Description = "Nhập: Bearer {your JWT token}"
+        Description = "Nhập:{your JWT token}"
     });
 
     c.AddSecurityRequirement(new Microsoft.OpenApi.Models.OpenApiSecurityRequirement
@@ -77,6 +83,23 @@ builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 
 builder.Services.Configure<EmailSettings>(builder.Configuration.GetSection("Email"));
 builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
+
+
+// MQTT client singleton
+builder.Services.AddSingleton<IManagedMqttClient>(_ => new MqttFactory().CreateManagedMqttClient());
+
+// Worker + publisher
+builder.Services.AddSingleton<IMqttPublisher, MqttPublisher>();
+builder.Services.AddHostedService<MqttWorker>();
+
+// Dispatcher + handlers
+builder.Services.AddScoped<IMqttMessageDispatcher, MqttMessageDispatcher>();
+builder.Services.AddScoped<IHeartbeatHandler, HeartbeatHandler>();
+builder.Services.AddScoped<ITelemetryHandler, TelemetryHandler>();
+builder.Services.AddScoped<IAckHandler, AckHandler>();
+builder.Services.AddScoped<IRealtimeNotifier, RealtimeNotifier>();
+
+
 // JWT
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(opt =>

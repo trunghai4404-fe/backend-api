@@ -2,7 +2,7 @@ using Backend.Application.DTOs.Command;
 using Backend.Application.Interfaces;
 using Backend.Domain.Entities;
 using Backend.Domain.Enums;
-
+using System.Text.Json;
 
 namespace Backend.Application.Services;
 
@@ -13,24 +13,32 @@ public class CommandService
     private readonly IChargerCommandRepository _commands;
     private readonly IChargerRepository _chargers;
     private readonly IInvoiceRepository _invoices;
+
+    private readonly IMqttPublisher _mqttPublisher;
     public CommandService(
             IUnitOfWork uow,
             IChargingSessionRepository sessions,
             IChargerCommandRepository commands,
             IChargerRepository chargers,
-            IInvoiceRepository invoices)
+            IInvoiceRepository invoices,
+            IMqttPublisher mqttPublisher)
     {
         _uow = uow;
         _sessions = sessions;
         _commands = commands;
         _chargers = chargers;
         _invoices = invoices;
+        _mqttPublisher = mqttPublisher;
     }
 
     public async Task<CommandResponse> QueueAsync(Guid sessionId, CommandType type, CancellationToken ct)
     {
         var session = await _sessions.FindByIdAsync(sessionId, ct)
             ?? throw new InvalidOperationException("Session không tồn tại.");
+
+        var charger = await _chargers.FindByIdAsync(session.ChargerId, ct)
+            ?? throw new InvalidOperationException("Charger không tồn tại.");
+
         if (type == CommandType.START && session.State != SessionState.CREATED && session.State != SessionState.PAUSED)
             throw new InvalidOperationException("Không thể START ở trạng thái hiện tại.");
 
@@ -55,6 +63,18 @@ public class CommandService
 
         await _commands.AddAsync(cmd, ct);
         await _commands.SaveChangesAsync(ct);
+
+        // Publish command to MQTT
+        var topic = $"chargers/{charger.ChargerCode}/commands";
+        var payload = JsonSerializer.Serialize(new 
+        {
+            commandId = cmd.Id,
+            type = cmd.Type.ToString(),
+            sessionId = session.Id,
+            // targetAmount = ... (bạn có thể thêm Target lượng tiền ở đây nếu có thiết kế sau)
+        });
+        await _mqttPublisher.PublishAsync(topic, payload, ct);
+        // ==========================================
 
         return new CommandResponse(cmd.Id, cmd.ChargerId, cmd.SessionId, cmd.Type, cmd.Status, cmd.RequestedAt, null, null, null);
     }
