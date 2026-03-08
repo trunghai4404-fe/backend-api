@@ -1,5 +1,6 @@
 using System.Reflection.Metadata.Ecma335;
 using Backend.Application.DTOs.Chargers;
+using Backend.Application.Interfaces;
 using Backend.Application.Services;
 using Backend.Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
@@ -9,14 +10,16 @@ namespace Backend.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/admin/chargers")]
-[Authorize(Roles = "ADMIN, OPERATOR")]
+[Authorize(Roles = "ADMIN")]
 public class AdminChargersController : ControllerBase
 {
     private readonly ChargerService _chargers;
+    private readonly IChargerHeartbeatRepository _heartbeats;
 
-    public AdminChargersController(ChargerService chargers)
+    public AdminChargersController(ChargerService chargers, IChargerHeartbeatRepository heartbeats)
     {
         _chargers = chargers;
+        _heartbeats = heartbeats;
     }
 
     [HttpGet]
@@ -29,6 +32,17 @@ public class AdminChargersController : ControllerBase
     )
     {
         var res = await _chargers.ListAsync(search, status, page, pageSize, ct);
+        return Ok(new { success = true, data = res });
+    }
+
+    /// <summary>
+    /// Lấy snapshot giám sát real-time toàn bộ charger: trạng thái, online/offline,
+    /// phiên đang sạc (nếu có) và telemetry mới nhất (nếu có).
+    /// </summary>
+    [HttpGet("monitoring")]
+    public async Task<IActionResult> Monitoring(CancellationToken ct)
+    {
+        var res = await _chargers.GetMonitoringAsync(ct);
         return Ok(new { success = true, data = res });
     }
 
@@ -89,6 +103,26 @@ public class AdminChargersController : ControllerBase
             success = true,
             message = "Xóa thiết bị thành công."
         });
+    }
+
+    [HttpGet("{id:guid}/heartbeats")]
+    public async Task<IActionResult> GetHeartbeats(
+    Guid id,
+    [FromQuery] DateTimeOffset? from,
+    [FromQuery] DateTimeOffset? to,
+    [FromQuery] int page = 1,
+    [FromQuery] int pageSize = 50,
+    CancellationToken ct = default)
+    {
+        var charger = await _chargers.GetByIdAsync(id, ct);
+        if (charger == null) return NotFound();
+        var (items, total) = await _heartbeats.GetByChargerAsync(
+            id, from, to, page, pageSize, ct);
+        var dtos = items.Select(h => new ChargerHeartbeatDto(
+            h.Id, new DateTimeOffset(h.Ts, TimeSpan.Zero),
+            h.FirmwareVersion, h.IpAddress
+        )).ToList();
+        return Ok(new ChargerHeartbeatListResponse(dtos, total, page, pageSize));
     }
 
 }

@@ -17,5 +17,10 @@ public interface IStationRepository
     Task<bool> ExistsByIdAsync(Guid id, CancellationToken ct);
     Task AddAsync(Station station, CancellationToken ct);
     Task SaveChangesAsync(CancellationToken ct);
+
+    /// <summary>
+    /// Lấy tất cả station ACTIVE có lat/lng để tính khoảng cách phía application.
+    /// </summary>
+    Task<IReadOnlyList<Station>> FindAllWithCoordinatesAsync(CancellationToken ct);
 }
 

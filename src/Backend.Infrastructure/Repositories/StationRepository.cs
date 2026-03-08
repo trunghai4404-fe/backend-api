@@ -63,5 +63,15 @@ public class StationRepository : IStationRepository
         _db.Stations.AddAsync(station, ct).AsTask();
 
     public Task SaveChangesAsync(CancellationToken ct) => _db.SaveChangesAsync(ct);
+
+    public async Task<IReadOnlyList<Station>> FindAllWithCoordinatesAsync(CancellationToken ct)
+    {
+        return await _db.Stations
+            .AsNoTracking()
+            .Where(s => s.Status == StationStatus.ACTIVE
+                     && s.Lat != null
+                     && s.Lng != null)
+            .ToListAsync(ct);
+    }
 }
 

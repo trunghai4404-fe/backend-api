@@ -1,3 +1,4 @@
+using Backend.Application.DTOs.Chargers;
 using Backend.Domain.Entities;
 using Backend.Domain.Enums;
 
@@ -30,4 +31,9 @@ public interface IChargerRepository
     Task AddAsync(Charger charger, CancellationToken ct);
 
     Task SaveChangesAsync(CancellationToken ct);
+
+    /// <summary>
+    /// Lấy tất cả charger kèm active session và telemetry mới nhất để hiển thị màn hình giám sát real-time.
+    /// </summary>
+    Task<IReadOnlyList<ChargerMonitoringSnapshot>> GetMonitoringSnapshotAsync(CancellationToken ct);
 }

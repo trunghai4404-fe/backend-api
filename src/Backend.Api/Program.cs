@@ -14,11 +14,14 @@ using Backend.Application.Mqtt.Handlers;
 using Backend.Infrastructure.Messaging.Mqtt;
 using MQTTnet;
 using MQTTnet.Extensions.ManagedClient;
+using Backend.Infrastructure.Realtime.Hubs;
+using Backend.Infrastructure.Realtime;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.Configure<MqttOptions>(builder.Configuration.GetSection("Mqtt"));
 
+builder.Services.AddSignalR();
 builder.Services.AddControllers();
 
 builder.Services.AddEndpointsApiExplorer();
@@ -55,6 +58,17 @@ builder.Services.AddDbContext<AppDbContext>(opt =>
         b => b.MigrationsAssembly("Backend.Infrastructure")
     ));
 
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("SignalRCors", policy =>
+    {
+        policy.WithOrigins("http://localhost:3000", "http://127.0.0.1:3000") // Cổng của App/Web
+              .AllowAnyHeader()
+              .AllowAnyMethod()
+              .AllowCredentials(); // Bắt buộc cho SignalR
+    });
+});
+
 // DI
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<UserService>();
@@ -75,11 +89,14 @@ builder.Services.AddScoped<IInvoiceRepository, InvoiceRepository>();
 builder.Services.AddScoped<IChargingSessionRepository, ChargingSessionRepository>();
 builder.Services.AddScoped<IChargerCommandRepository, ChargerCommandRepository>();
 builder.Services.AddScoped<IChargingTelemetryRepository, ChargingTelemetryRepository>();
+builder.Services.AddScoped<IChargerHeartbeatRepository, ChargerHeartBeatRepository>();
 
 builder.Services.AddScoped<IPasswordHasher, BcryptPasswordHasher>();
 builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
 builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
+builder.Services.AddScoped<IChargingHubContext, ChargingHubContext>();
+builder.Services.AddScoped<IRealtimeNotifier, RealtimeNotifier>();
 
 builder.Services.Configure<EmailSettings>(builder.Configuration.GetSection("Email"));
 builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
@@ -122,6 +139,10 @@ builder.Services.AddAuthorization();
 
 var app = builder.Build();
 
+
+app.MapHub<ChargingHub>("/hubs/charging");
+
+app.UseMiddleware<ExceptionMiddleware>();
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
 {

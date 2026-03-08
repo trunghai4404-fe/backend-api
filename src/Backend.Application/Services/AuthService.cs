@@ -219,7 +219,11 @@ public class AuthService
         if (!string.IsNullOrWhiteSpace(user.Email))
         {
             var subject = "";
-            if (purpose == "VERIFY_INFO_CHANGE")
+            if (purpose == "VERIFY_EMAIL_CHANGE")
+            {
+                subject = "OTP xác thực đổi email";
+            }
+            else if (purpose == "VERIFY_INFO_CHANGE")
             {
                 subject = "OTP xác thực đổi thông tin";
             }
@@ -252,7 +256,7 @@ public class AuthService
         if (string.IsNullOrWhiteSpace(user.PendingEmail))
             throw new InvalidOperationException("Không có email chờ xác thực.");
 
-        await CreateAndStoreOtpAsync(user, "VERIFY_INFO_CHANGE", ct);
+        await CreateAndStoreOtpAsync(user, "VERIFY_EMAIL_CHANGE", ct);
         await _otps.SaveChangesAsync(ct);
     }
 

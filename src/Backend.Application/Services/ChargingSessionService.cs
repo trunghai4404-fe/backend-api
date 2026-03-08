@@ -31,6 +31,10 @@ public class ChargingSessionService
         if (charger.Status != ChargerStatus.AVAILABLE)
             throw new InvalidOperationException("Charger không sẵn sàng.");
 
+        // check min target amount
+        if (req.TargetAmount != 0 && req.TargetAmount < 100000)
+            throw new InvalidOperationException("Số tiền tối thiểu là 100.000 VND");
+
         var session = new ChargingSession
         {
             Id = Guid.NewGuid(),

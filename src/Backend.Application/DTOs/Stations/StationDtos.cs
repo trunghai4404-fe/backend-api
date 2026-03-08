@@ -40,6 +40,24 @@ public record UpdateStationRequest(
 
 public record UpdateStationStatusRequest(StationStatus Status);
 
+// ---- Nearby ----
+
+/// <summary>
+/// Kết quả trả về cho endpoint GET /stations/nearby.
+/// DistanceKm là khoảng cách tính theo đường chim bay (Haversine).
+/// </summary>
+public record NearbyStationItem(
+    Guid Id,
+    string Name,
+    string Address,
+    decimal Lat,
+    decimal Lng,
+    StationStatus Status,
+    double DistanceKm,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? UpdatedAt
+);
+
 public record PagedResult<T>(
     int Page,
     int PageSize,

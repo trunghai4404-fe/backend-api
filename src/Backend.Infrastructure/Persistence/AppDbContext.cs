@@ -21,6 +21,7 @@ public class AppDbContext : DbContext
     public DbSet<Invoice> Invoices => Set<Invoice>();
     public DbSet<ChargerCommand> ChargerCommands => Set<ChargerCommand>();
     public DbSet<ChargingTelemetry> ChargingTelemetry => Set<ChargingTelemetry>();
+    public DbSet<ChargerHeartbeat> ChargerHeartbeats => Set<ChargerHeartbeat>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

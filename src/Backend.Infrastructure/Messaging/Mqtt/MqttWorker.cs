@@ -5,7 +5,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MQTTnet;
-using MQTTnet.Client; 
+using MQTTnet.Client;
 using MQTTnet.Extensions.ManagedClient;
 using MQTTnet.Packets;
 
@@ -57,6 +57,10 @@ public class MqttWorker : BackgroundService
             .WithClientId(_opt.ClientId)
             .WithTcpServer(_opt.Host, _opt.Port)
             .WithCleanSession();
+
+        // Gắn credentials nếu broker yêu cầu xác thực
+        if (!string.IsNullOrEmpty(_opt.Username))
+            builder = builder.WithCredentials(_opt.Username, _opt.Password);
 
         var managedOptions = new ManagedMqttClientOptionsBuilder()
             .WithClientOptions(builder.Build())

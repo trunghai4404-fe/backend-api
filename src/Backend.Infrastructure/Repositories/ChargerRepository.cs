@@ -1,3 +1,4 @@
+using Backend.Application.DTOs.Chargers;
 using Backend.Application.Interfaces;
 using Backend.Domain.Entities;
 using Backend.Domain.Enums;
@@ -104,4 +105,60 @@ public class ChargerRepository : IChargerRepository
     public Task SaveChangesAsync(CancellationToken ct) =>
         _db.SaveChangesAsync(ct);
 
+    public async Task<IReadOnlyList<ChargerMonitoringSnapshot>> GetMonitoringSnapshotAsync(CancellationToken ct)
+    {
+        // Bước 1: lấy latest telemetry Id per charger (subquery)
+        var latestTelemetryIds = _db.ChargingTelemetry
+            .GroupBy(t => t.ChargerId)
+            .Select(g => g.OrderByDescending(t => t.Ts).First().Id);
+
+        // Bước 2: left-join charger -> active session -> latest telemetry
+        var result = await (
+            from c in _db.Chargers.Include(c => c.Station)
+            join cs in _db.ChargingSessions
+                .Where(s => s.State == SessionState.RUNNING || s.State == SessionState.PAUSED)
+                on c.Id equals cs.ChargerId into sessionGroup
+            from cs in sessionGroup.DefaultIfEmpty()
+            join t in _db.ChargingTelemetry
+                .Where(t => latestTelemetryIds.Contains(t.Id))
+                on c.Id equals t.ChargerId into telemetryGroup
+            from t in telemetryGroup.DefaultIfEmpty()
+            orderby c.CreatedAt descending
+            select new ChargerMonitoringSnapshot
+            {
+                Id = c.Id,
+                StationId = c.StationId,
+                StationName = c.Station.Name,
+                ChargerCode = c.ChargerCode,
+                DisplayName = c.DisplayName,
+                Status = c.Status,
+                MaxPowerW = c.MaxPowerW,
+                PricePerKwh = c.PricePerKwh,
+                LastSeenAt = c.LastSeenAt.HasValue
+                                    ? new DateTimeOffset(c.LastSeenAt.Value, TimeSpan.Zero)
+                                    : (DateTimeOffset?)null,
+
+                // Session
+                SessionId = cs == null ? (Guid?)null : cs.Id,
+                SessionUserId = cs == null ? (Guid?)null : cs.UserId,
+                SessionState = cs == null ? (SessionState?)null : cs.State,
+                SessionStartAt = cs == null || cs.StartAt == null
+                                    ? (DateTimeOffset?)null
+                                    : new DateTimeOffset(cs.StartAt.Value, TimeSpan.Zero),
+                SessionEnergyKwh = cs == null ? (decimal?)null : cs.EnergyKwh,
+                SessionCost = cs == null ? (decimal?)null : cs.Cost,
+
+                // Telemetry
+                TelemetryTs = t == null
+                                    ? (DateTimeOffset?)null
+                                    : new DateTimeOffset(t.Ts, TimeSpan.Zero),
+                TelemetryVoltage = t == null ? (decimal?)null : t.Voltage,
+                TelemetryCurrent = t == null ? (decimal?)null : t.Current,
+                TelemetryPowerW = t == null ? (decimal?)null : t.PowerW,
+                TelemetryTemperatureC = t == null ? (decimal?)null : t.TemperatureC,
+            }
+        ).AsNoTracking().ToListAsync(ct);
+
+        return result;
+    }
 }

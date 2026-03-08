@@ -2,6 +2,8 @@ using Backend.Application.DTOs.Mqtt;
 using Backend.Application.Interfaces;
 using Backend.Domain.Enums;
 using Backend.Domain.Entities;
+using Backend.Application.Services;
+using Microsoft.Extensions.Logging;
 
 namespace Backend.Application.Mqtt.Handlers;
 
@@ -12,19 +14,25 @@ public class TelemetryHandler : ITelemetryHandler
     private readonly IChargingTelemetryRepository _telemetry;
     private readonly IUnitOfWork _uow;
     private readonly IRealtimeNotifier _notifier;
+    private readonly CommandService _commandService;
+    private readonly ILogger<TelemetryHandler> _logger;
 
     public TelemetryHandler(
         IChargerRepository chargers,
         IChargingSessionRepository sessions,
         IChargingTelemetryRepository telemetry,
         IUnitOfWork uow,
-        IRealtimeNotifier notifier)
+        IRealtimeNotifier notifier,
+        CommandService commandService,
+        ILogger<TelemetryHandler> logger)
     {
         _chargers = chargers;
         _sessions = sessions;
         _telemetry = telemetry;
         _uow = uow;
         _notifier = notifier;
+        _commandService = commandService;
+        _logger = logger;
     }
 
     public async Task HandleAsync(string chargerCode, TelemetryMsg msg, CancellationToken ct)
@@ -79,6 +87,18 @@ public class TelemetryHandler : ITelemetryHandler
         }
 
         await _uow.SaveChangesAsync(ct);
+
+        if (session.State == SessionState.RUNNING && session.TargetAmount.HasValue && session.TargetAmount.Value > 0 && session.Cost >= session.TargetAmount.Value)
+        {
+            try
+            {
+                await _commandService.QueueAsync(session.Id, CommandType.STOP, ct);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning("Không thể gửi lệnh STOP tự động: {Msg}", ex.Message);
+            }
+        }
 
         // realtime: group theo session
         await _notifier.NotifyTelemetryAsync(

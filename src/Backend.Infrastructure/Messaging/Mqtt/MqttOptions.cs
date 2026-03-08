@@ -7,4 +7,6 @@ public class MqttOptions
     public string ClientId { get; set; } = "backend-api";
     public string TopicPrefix { get; set; } = "chargers";
     public bool UseTls { get; set; } = false;
+    public string? Username { get; set; }
+    public string? Password { get; set; }
 }

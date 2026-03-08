@@ -33,7 +33,7 @@ public class MqttMessageDispatcher : IMqttMessageDispatcher
         if (topic.EndsWith("/heartbeat", StringComparison.OrdinalIgnoreCase))
         {
             var msg = JsonSerializer.Deserialize<HeartbeatMsg>(payload, JsonOpts)
-                      ?? new HeartbeatMsg(null);
+                      ?? new HeartbeatMsg(null, null, null);
             await _heartbeat.HandleAsync(chargerCode, msg, ct);
             return;
         }

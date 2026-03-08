@@ -66,13 +66,13 @@ public class CommandService
 
         // Publish command to MQTT
         var topic = $"chargers/{charger.ChargerCode}/commands";
-        var payload = JsonSerializer.Serialize(new 
+        var payload = JsonSerializer.Serialize(new
         {
             commandId = cmd.Id,
             type = cmd.Type.ToString(),
             sessionId = session.Id,
-            // targetAmount = ... (bạn có thể thêm Target lượng tiền ở đây nếu có thiết kế sau)
-        });
+            targetAmount = type == CommandType.START ? session.TargetAmount : null
+        }, new JsonSerializerOptions { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull });
         await _mqttPublisher.PublishAsync(topic, payload, ct);
         // ==========================================
 

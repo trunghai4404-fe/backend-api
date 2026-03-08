@@ -139,5 +139,76 @@ public class StationService
             throw new InvalidOperationException("Status khong hop le.");
         return parsed;
     }
+
+    /// <summary>
+    /// Lấy danh sách trạm sạc gần một tọa độ cho trước, sắp xếp tăng dần theo khoảng cách.
+    /// Khoảng cách tính bằng công thức Haversine (đường chim bay).
+    /// </summary>
+    /// <param name="lat">Vĩ độ điểm tham chiếu (-90 đến 90)</param>
+    /// <param name="lng">Kinh độ điểm tham chiếu (-180 đến 180)</param>
+    /// <param name="radiusKm">Bán kính tìm kiếm tính bằng km (1–200, mặc định 10)</param>
+    /// <param name="limit">Số lượng kết quả tối đa (1–50, mặc định 20)</param>
+    public async Task<IReadOnlyList<NearbyStationItem>> GetNearbyAsync(
+        double lat,
+        double lng,
+        double radiusKm = 10,
+        int limit = 20,
+        CancellationToken ct = default)
+    {
+        // --- Validation ---
+        if (lat < -90 || lat > 90)
+            throw new InvalidOperationException("lat phải nằm trong khoảng [-90, 90].");
+        if (lng < -180 || lng > 180)
+            throw new InvalidOperationException("lng phải nằm trong khoảng [-180, 180].");
+        if (radiusKm <= 0 || radiusKm > 200)
+            throw new InvalidOperationException("radiusKm phải nằm trong khoảng (0, 200].");
+        if (limit <= 0) limit = 20;
+        if (limit > 50) limit = 50;
+
+        // --- Query + Haversine phía application ---
+        var stations = await _stations.FindAllWithCoordinatesAsync(ct);
+
+        var result = stations
+            .Select(s =>
+            {
+                var dist = HaversineKm(lat, lng, (double)s.Lat!, (double)s.Lng!);
+                return (station: s, distKm: dist);
+            })
+            .Where(x => x.distKm <= radiusKm)
+            .OrderBy(x => x.distKm)
+            .Take(limit)
+            .Select(x => new NearbyStationItem(
+                Id: x.station.Id,
+                Name: x.station.Name,
+                Address: x.station.Address,
+                Lat: x.station.Lat!.Value,
+                Lng: x.station.Lng!.Value,
+                Status: x.station.Status,
+                DistanceKm: Math.Round(x.distKm, 3),
+                CreatedAt: x.station.CreatedAt,
+                UpdatedAt: x.station.UpdatedAt
+            ))
+            .ToList();
+
+        return result;
+    }
+
+    /// <summary>
+    /// Công thức Haversine: tính khoảng cách (km) giữa hai điểm trên mặt cầu Trái Đất.
+    /// </summary>
+    private static double HaversineKm(double lat1, double lon1, double lat2, double lon2)
+    {
+        const double R = 6371.0; // Bán kính Trái Đất (km)
+        var dLat = ToRad(lat2 - lat1);
+        var dLon = ToRad(lon2 - lon1);
+        var a = Math.Sin(dLat / 2) * Math.Sin(dLat / 2)
+              + Math.Cos(ToRad(lat1)) * Math.Cos(ToRad(lat2))
+              * Math.Sin(dLon / 2) * Math.Sin(dLon / 2);
+        var c = 2 * Math.Atan2(Math.Sqrt(a), Math.Sqrt(1 - a));
+        return R * c;
+    }
+
+    private static double ToRad(double deg) => deg * Math.PI / 180.0;
 }
+
 

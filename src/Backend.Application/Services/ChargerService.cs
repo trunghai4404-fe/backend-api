@@ -220,4 +220,44 @@ public class ChargerService
         charger.Status = ChargerStatus.OFFLINE;
         await _chargers.SaveChangesAsync(ct);
     }
+
+    /// <summary>
+    /// Lấy snapshot giám sát real-time cho tất cả charger (admin).
+    /// Một charger được coi là "online" nếu LastSeenAt trong vòng 5 phút gần nhất.
+    /// </summary>
+    public async Task<IReadOnlyList<ChargerMonitoringItem>> GetMonitoringAsync(CancellationToken ct)
+    {
+        var onlineThreshold = TimeSpan.FromMinutes(5);
+        var now = DateTimeOffset.UtcNow;
+
+        var snapshots = await _chargers.GetMonitoringSnapshotAsync(ct);
+
+        return snapshots.Select(s => new ChargerMonitoringItem(
+            Id: s.Id,
+            StationId: s.StationId,
+            StationName: s.StationName,
+            ChargerCode: s.ChargerCode,
+            DisplayName: s.DisplayName,
+            Status: s.Status,
+            MaxPowerW: s.MaxPowerW,
+            PricePerKwh: s.PricePerKwh,
+            LastSeenAt: s.LastSeenAt,
+            IsOnline: s.LastSeenAt.HasValue && (now - s.LastSeenAt.Value) <= onlineThreshold,
+            ActiveSession: s.SessionId.HasValue ? new ActiveSessionInfo(
+                SessionId: s.SessionId!.Value,
+                UserId: s.SessionUserId!.Value,
+                State: s.SessionState!.Value,
+                StartAt: s.SessionStartAt,
+                EnergyKwh: s.SessionEnergyKwh ?? 0m,
+                Cost: s.SessionCost ?? 0m
+            ) : null,
+            LatestTelemetry: s.TelemetryTs.HasValue ? new LatestTelemetryInfo(
+                Ts: s.TelemetryTs!.Value,
+                Voltage: s.TelemetryVoltage,
+                Current: s.TelemetryCurrent,
+                PowerW: s.TelemetryPowerW,
+                TemperatureC: s.TelemetryTemperatureC
+            ) : null
+        )).ToList();
+    }
 }

@@ -164,6 +164,65 @@ namespace Backend.Infrastructure.Persistence.Migrations
                     b.ToTable("charger_commands", (string)null);
                 });
 
+            modelBuilder.Entity("Backend.Domain.Entities.ChargerHeartbeat", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<Guid>("ChargerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("charger_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<string>("DeviceStatus")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("device_status");
+
+                    b.Property<string>("FirmwareVersion")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("firmware_version");
+
+                    b.Property<string>("IpAddress")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("ip_address");
+
+                    b.Property<string>("PayloadJson")
+                        .HasColumnType("text")
+                        .HasColumnName("payload_json");
+
+                    b.Property<int?>("Rssi")
+                        .HasColumnType("integer")
+                        .HasColumnName("rssi");
+
+                    b.Property<DateTime>("Ts")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("ts");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("updated_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChargerId", "Ts");
+
+                    b.ToTable("charger_heartbeats", (string)null);
+                });
+
             modelBuilder.Entity("Backend.Domain.Entities.ChargingSession", b =>
                 {
                     b.Property<Guid>("Id")
@@ -577,6 +636,17 @@ namespace Backend.Infrastructure.Persistence.Migrations
                     b.Navigation("Charger");
 
                     b.Navigation("Session");
+                });
+
+            modelBuilder.Entity("Backend.Domain.Entities.ChargerHeartbeat", b =>
+                {
+                    b.HasOne("Backend.Domain.Entities.Charger", "Charger")
+                        .WithMany()
+                        .HasForeignKey("ChargerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Charger");
                 });
 
             modelBuilder.Entity("Backend.Domain.Entities.ChargingSession", b =>

@@ -6,19 +6,26 @@ namespace Backend.Application.Services;
 public class RealtimeNotifier : IRealtimeNotifier
 {
     private readonly ILogger<RealtimeNotifier> _logger;
+    private readonly IChargingHubContext _hubContext;
 
-    public RealtimeNotifier(ILogger<RealtimeNotifier> logger)
+    public RealtimeNotifier(ILogger<RealtimeNotifier> logger, IChargingHubContext hubContext)
     {
         _logger = logger;
+        _hubContext = hubContext;
     }
 
-    public Task NotifyTelemetryAsync(Guid sessionId, string chargerCode, string sessionState, decimal energyKwh, decimal cost, decimal? lastWhTotal, CancellationToken ct)
+    public async Task NotifyTelemetryAsync(Guid sessionId, string chargerCode, string sessionState, decimal energyKwh, decimal cost, decimal? lastWhTotal, CancellationToken ct)
     {
-        // TODO: Later hook up with SignalR Hub.
-        // For now, we just mock the implementation.
-        _logger.LogInformation("Realtime: Session {SessionId} on Charger {ChargerCode} -> {State} | {Energy} kWh | {Cost} VND",
-            sessionId, chargerCode, sessionState, energyKwh, cost);
+        await _hubContext.SendTelemetryToGroupAsync(sessionId.ToString(), new
+        {
+            SessionId = sessionId,
+            ChargerCode = chargerCode,
+            State = sessionState,
+            EnergyKwh = energyKwh,
+            Cost = cost,
+            Timestamp = DateTime.UtcNow
+        }, ct);
 
-        return Task.CompletedTask;
+        _logger.LogInformation("Realtime pushed via interface for Session {SessionId}", sessionId);
     }
 }

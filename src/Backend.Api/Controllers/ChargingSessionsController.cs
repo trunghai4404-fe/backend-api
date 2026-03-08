@@ -2,10 +2,12 @@ using Backend.Application.DTOs.ChargingSessions;
 using Backend.Application.Services;
 using Backend.Domain.Enums;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
 
 namespace Backend.Api.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/v1/charging-sessions")]
 public class ChargingSessionsController : ControllerBase
 {
@@ -20,6 +22,7 @@ public class ChargingSessionsController : ControllerBase
 
 
     [HttpGet]
+    [Authorize(Roles = "ADMIN,OPERATOR")]
     public async Task<IActionResult> List(
         [FromQuery] Guid? userId,
         [FromQuery] Guid? chargerId,
@@ -36,6 +39,7 @@ public class ChargingSessionsController : ControllerBase
 
     }
     [HttpPost]
+    [Authorize(Roles = "ADMIN,OPERATOR,USER")]
     public async Task<IActionResult> Create([FromBody] CreateSessionRequest req, CancellationToken ct)
     {
         var res = await _sessions.CreateAsync(req, ct);
@@ -43,6 +47,7 @@ public class ChargingSessionsController : ControllerBase
     }
 
     [HttpGet("{id:guid}")]
+    [Authorize(Roles = "ADMIN,OPERATOR,USER")]
     public async Task<IActionResult> Get(Guid id, CancellationToken ct)
     {
         var res = await _sessions.GetByIdAsync(id, ct);
@@ -51,6 +56,7 @@ public class ChargingSessionsController : ControllerBase
     }
 
     [HttpPost("{id:guid}/start")]
+    [Authorize(Roles = "ADMIN,OPERATOR,USER")]
     public async Task<IActionResult> Start(Guid id, CancellationToken ct)
     {
         var cmd = await _commands.QueueAsync(id, CommandType.START, ct);
@@ -58,6 +64,7 @@ public class ChargingSessionsController : ControllerBase
     }
 
     [HttpPost("{id:guid}/pause")]
+    [Authorize(Roles = "ADMIN,OPERATOR,USER")]
     public async Task<IActionResult> Pause(Guid id, CancellationToken ct)
     {
         var cmd = await _commands.QueueAsync(id, CommandType.PAUSE, ct);
@@ -65,6 +72,7 @@ public class ChargingSessionsController : ControllerBase
     }
 
     [HttpPost("{id:guid}/resume")]
+    [Authorize(Roles = "ADMIN,OPERATOR,USER")]
     public async Task<IActionResult> Resume(Guid id, CancellationToken ct)
     {
         var cmd = await _commands.QueueAsync(id, CommandType.RESUME, ct);
@@ -72,6 +80,7 @@ public class ChargingSessionsController : ControllerBase
     }
 
     [HttpPost("{id:guid}/stop")]
+    [Authorize(Roles = "ADMIN,OPERATOR,USER")]
     public async Task<IActionResult> Stop(Guid id, CancellationToken ct)
     {
         var cmd = await _commands.QueueAsync(id, CommandType.STOP, ct);

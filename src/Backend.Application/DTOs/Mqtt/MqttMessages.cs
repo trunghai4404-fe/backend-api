@@ -1,6 +1,10 @@
 namespace Backend.Application.DTOs.Mqtt;
 
-public record HeartbeatMsg(DateTimeOffset? Ts);
+public record HeartbeatMsg(
+    DateTimeOffset? Ts,
+    int? Rssi,
+    string? Status
+);
 
 public record TelemetryMsg(
     Guid SessionId,
