@@ -1,259 +1,146 @@
 # Smart Charging Backend - Kế hoạch Triển khai API
 
-Tài liệu này cập nhật lại theo code thực tế trong repository.
+Tài liệu này tổng hợp lại toàn bộ API đang có (cập nhật mới nhất), chức năng của từng API và tiến độ của dự án.
 
-Ngày cập nhật: 2026-03-03.
+Ngày cập nhật: 2026-03-09.
 
 ## 1) Tổng quan tiến độ hiện tại
 
-- Trạng thái tổng thể: đang ở mức **MVP Core Charging**, chưa sang giai đoạn thanh toán/đầy đủ.
-- Đã hoàn thành tốt:
-  - Auth cơ bản (register/login/otp/change-password/forgot-password).
-  - User profile cơ bản.
-  - Admin users cơ bản.
-  - Stations CRUD (public + admin).
-  - Chargers CRUD (public detail + admin CRUD).
-  - Charging session flow cơ bản (create/start/pause/resume/stop/target-amount).
-  - Telemetry ingest, command ACK, tự động tạo hóa đơn (invoice) khi ACK STOP thành công hoặc đạt target amount.
-  - MQTT worker + dispatcher + handlers.
-  - SignalR realtime push telemetry (group theo session).
-- Chưa hoàn thành:
-  - Wallet/Payment/Notifications/UserDevices.
-  - Invoice APIs cho user/admin.
-  - Heartbeat APIs và bảng `charger_heartbeats`.
-  - Endpoint lấy pending commands cho device.
-  - Hardening authorization/secure device endpoints.
+- Trạng thái tổng thể: Đang ở mức **MVP Core Charging**, đang trong quá trình tích hợp đầy đủ các luồng thanh toán (Payment/Wallet).
+- Đã hoàn thành hệ thống cốt lõi (Auth, CRUD thiết bị, quy trình Phiên sạc).
+- Đã hoàn thành API Wallets (Ví nội bộ) và API Thanh toán Invoices, kèm theo tích hợp IPN từ VNPAY. Heartbeat tracking cho trạm sạc qua admin dashboard cũng đã được hoàn thiện.
+- Chưa hoàn thành: Thông báo (Notifications/FCM) cho Mobile Devices của người dùng. Cần cải thiện phân chia authorization chính xác hơn trên Charging Sessions cho user.
 
-## 2) Ma trận API theo module (theo code hiện tại)
+---
 
-### 2.1 Auth + User + AdminUser
+## 2) Danh sách & Chức năng các API hiện có
 
-Đã có:
+Dưới đây là tổng hợp tất cả các API đang hoạt động (đã có controller trên backend).
 
-- `POST /api/v1/auth/register`
-- `POST /api/v1/auth/request-otp`
-- `POST /api/v1/auth/verify-otp`
-- `POST /api/v1/auth/login`
-- `POST /api/v1/auth/change-password` (Authorize)
-- `POST /api/v1/auth/forgot-password/request-otp`
-- `POST /api/v1/auth/forgot-password/confirm`
-- `GET /api/v1/users/me` (Authorize)
-- `PUT /api/v1/users/me` (Authorize)
-- `POST /api/v1/users/me/verify-email-change` (Authorize)
-- `POST /api/v1/users/me/verify-phone-change` (Authorize)
-- `GET /api/v1/admin/users` (ADMIN)
-- `GET /api/v1/admin/users/{id}` (ADMIN)
-- `PUT /api/v1/admin/users/{id}/status` (ADMIN)
-- `GET /api/v1/admin/users/{id}/roles` (ADMIN)
-- `PUT /api/v1/admin/users/{id}/roles` (ADMIN)
+### 2.1 Auth (Xác thực và phân quyền) `[AuthController]`
 
-Còn thiếu:
+- `POST /api/v1/auth/register`: Đăng ký tài khoản người dùng mới.
+- `POST /api/v1/auth/request-otp`: Yêu cầu gửi mã OTP để xác thực tài khoản.
+- `POST /api/v1/auth/verify-otp`: Xác nhận mã OTP để kích hoạt hoặc hoàn thành đăng ký.
+- `POST /api/v1/auth/login`: Đăng nhập, trả về Access Token.
+- `POST /api/v1/auth/change-password`: Thay đổi mật khẩu người dùng đang đăng nhập (Requre Auth).
+- `POST /api/v1/auth/forgot-password/request-otp`: Yêu cầu lấy OTP qua email/SĐT khi quên mật khẩu.
+- `POST /api/v1/auth/forgot-password/confirm`: Xác nhận mã OTP để lấy lại mật khẩu và đặt mật khẩu mới.
 
-- User devices (`/users/me/devices*`) chưa có.
+### 2.2 Users (Người dùng) `[UsersController]`
 
-Lưu ý kỹ thuật:
+- `GET /api/v1/users/me`: Lấy cấu hình và thông tin cá nhân của người dùng đang đăng nhập.
+- `PUT /api/v1/users/me`: Yêu cầu cập nhật thông tin cá nhân.
+- `POST /api/v1/users/me/verify-email-change`: Xác minh mã code OTP khi thực hiện đổi email.
+- `POST /api/v1/users/me/verify-phone-change`: Xác minh mã code OTP khi đổi số điện thoại liên lạc.
 
-- Luồng verify email change đang có nguy cơ sai purpose OTP (`VERIFY_INFO_CHANGE` vs `VERIFY_EMAIL_CHANGE`), cần fix để flow email-change ổn định.
+### 2.3 Wallets (Ví điện tử) `[WalletsController]`
 
-### 2.2 Stations
+- `GET /api/v1/wallets/me`: Lấy thông tin số dư ví hiện tại của người dùng.
+- `GET /api/v1/wallets/me/transactions`: Lịch sử các giao dịch phát sinh của ví người dùng.
+- `POST /api/v1/wallets/me/topup`: Khởi tạo yêu cầu nạp tiền vào ví nội bộ.
+- `POST /api/v1/wallets/me/topup/vnpay`: Tạo URL điều hướng tới cổng thanh toán VNPAY nạp tiền vào ví.
 
-Đã có:
+### 2.4 Stations (Trạm sạc - Public) `[StationsController]`
 
-- `GET /api/v1/stations`
-- `GET /api/v1/stations/{id}`
-- `GET /api/v1/stations/{stationId}/chargers` (Đã map controller)
-- `GET /api/v1/admin/stations`
-- `GET /api/v1/admin/stations/{id}`
-- `POST /api/v1/admin/stations`
-- `PUT /api/v1/admin/stations/{id}`
-- `PUT /api/v1/admin/stations/{id}/status`
-- `DELETE /api/v1/admin/stations/{id}`
+- `GET /api/v1/stations`: Lấy danh sách các trạm sạc hiển thị cho người dùng (có phân trang, search).
+- `GET /api/v1/stations/nearby`: Tìm trạm sạc hoạt động gần nhất dựa theo tọa độ (lat, lng) và bán kính (radiusKm).
+- `GET /api/v1/stations/{id}`: Xem chi tiết một trạm sạc cụ thể để lấy thiết lập.
 
-Còn thiếu:
+### 2.5 Chargers (Trụ sạc - Public) `[ChargersController]`
 
-- `GET /api/v1/stations/nearby` (geo/spatial query).
-- Geo filter (`lat,lng,radiusKm`) trong `GET /stations`.
+- `GET /api/v1/chargers/{id}`: Lấy thông tin chi tiết một trụ sạc và chi tiết của nó phục vụ thao tác của user.
 
-### 2.3 Chargers + Heartbeat
+### 2.6 Charging Sessions (Thao tác sạc) `[ChargingSessionsController]`
 
-Đã có:
+- `GET /api/v1/charging-sessions`: Truy vấn danh sách phiên hoạt động (Chỉ ADMIN, OPERATOR).
+- `POST /api/v1/charging-sessions`: Tạo/Khởi tạo một phiên sạc mới trên hệ thống.
+- `GET /api/v1/charging-sessions/{id}`: Lấy theo dõi chi tiết tình trạng phiên sạc.
+- `POST /api/v1/charging-sessions/{id}/start`: Bắn yêu cầu phát lệnh điều khiển Bắt đầu sạc (`START`) tới thiết bị cấp điện.
+- `POST /api/v1/charging-sessions/{id}/pause`: Bắn lệnh Tạm dừng sạc (`PAUSE`).
+- `POST /api/v1/charging-sessions/{id}/resume`: Bắn lệnh Hoạt động sạc trở lại (`RESUME`).
+- `POST /api/v1/charging-sessions/{id}/stop`: Phát lệnh Dừng sạc hẳn (`STOP`), kết nối invoice billing.
 
-- `GET /api/v1/chargers/{id}`
-- `GET /api/v1/admin/chargers`
-- `GET /api/v1/admin/chargers/{id}`
-- `POST /api/v1/admin/chargers`
-- `PUT /api/v1/admin/chargers/{id}`
-- `PUT /api/v1/admin/chargers/{id}/status`
-- `DELETE /api/v1/admin/chargers/{id}`
+### 2.7 Invoices (Hóa đơn) `[InvoicesController]`
 
-Còn thiếu:
+- `GET /api/v1/invoices`: Danh sách hóa đơn chi phí sạc mà người dùng cần trả hoặc đã trả.
+- `GET /api/v1/invoices/{id}`: Thông tin chi tiết hóa đơn tiêu thụ điện.
+- `POST /api/v1/invoices/{id}/pay`: Sử dụng ví điện tử nội bộ để xác nhận thanh toán hóa đơn sạc.
+- `POST /api/v1/invoices/{id}/pay-vnpay`: Thực hiện thanh toán hóa đơn sạc trực tiếp qua VNPAY mà không thông qua Topup Ví.
 
-- `POST /api/v1/chargers/{chargerCode}/heartbeat` (HTTP).
-- `GET /api/v1/admin/chargers/{id}/heartbeats`.
-- `GET /api/v1/admin/chargers/monitoring`.
+### 2.8 Payments (Webhook Thanh toán) `[PaymentsController]`
 
-Đã có một phần qua MQTT:
+- `GET /api/v1/payments/vnpay-ipn`: Server-to-server webhook IPN từ VNPAY để cập nhật trạng thái thanh toán.
+- `GET /api/v1/payments/vnpay-return`: Redirect URL đồng bộ trả về Client khi luồng VNPAY kết thúc.
 
-- Topic `chargers/{code}/heartbeat` được subscribe.
-- Handler cập nhật `chargers.last_seen_at`.
-- Chưa có bảng `charger_heartbeats` để lưu lịch sử heartbeat.
+### 2.9 Devices Tracker (Giao tiếp cấp thiết bị IoT) `[DeviceChargersController]`
 
-### 2.4 Charging Sessions + Telemetry + Commands
+- `POST /api/v1/chargers/{chargerCode}/telemetry`: API push telemetry theo định kỳ từ thiết bị nhúng IoT vào server.
+- `POST /api/v1/chargers/{chargerCode}/commands/{commandId}/ack`: API device phản hồi hoàn thành (ACK) khi có hiệu lệnh điều khiển từ API `ChargingSessions`.
 
-Đã có:
+### 2.10 Admin - Users `[AdminUsersController]`
 
-- `GET /api/v1/charging-sessions`
-- `POST /api/v1/charging-sessions`
-- `GET /api/v1/charging-sessions/{id}`
-- `POST /api/v1/charging-sessions/{id}/start`
-- `POST /api/v1/charging-sessions/{id}/pause`
-- `POST /api/v1/charging-sessions/{id}/resume`
-- `POST /api/v1/charging-sessions/{id}/stop`
-- `POST /api/v1/chargers/{chargerCode}/telemetry`
-- `POST /api/v1/chargers/{chargerCode}/commands/{commandId}/ack`
+- `GET /api/v1/admin/users`: Liệt kê user hệ thống.
+- `GET /api/v1/admin/users/{id}`: Tra cứu thông tin người dùng.
+- `PUT /api/v1/admin/users/{id}/status`: Khóa hoặc Mở khóa tài khoản người dùng.
+- `GET /api/v1/admin/users/{id}/roles`: Tra cứu danh sách quyền (Roles) của user.
+- `PUT /api/v1/admin/users/{id}/roles`: Gán quyền điều chỉnh (Admin, Operator, etc.) cho user.
 
-Còn thiếu:
+### 2.11 Admin - Stations `[AdminStationsController]`
 
-- `GET /api/v1/chargers/{chargerCode}/commands/pending` (repository đã có hàm lấy pending).
-- `GET /api/v1/users/me/charging-sessions` (alias/owner-scope rõ ràng).
-- `GET /api/v1/admin/charging-sessions`
-- `GET /api/v1/admin/charging-sessions/{id}/telemetry`
-- `GET /api/v1/admin/charging-sessions/{id}/commands`
+- `GET /api/v1/admin/stations`: Tra cứu / tìm kiếm trạm sạc trên toàn bộ hệ thống.
+- `GET /api/v1/admin/stations/{id}`: Xem thông tin 1 trạm phục vụ thiết lập.
+- `POST /api/v1/admin/stations`: Khởi tạo trạm sạc mới.
+- `PUT /api/v1/admin/stations/{id}`: Thay đổi cấu hình của điểm sạc (địa chỉ, số điện thoại, tọa độ v.v...).
+- `PUT /api/v1/admin/stations/{id}/status`: Đánh dấu vô hiệu hóa/hoạt động của điểm sạc.
+- `DELETE /api/v1/admin/stations/{id}`: Loại bỏ vị trí trạm sạc khỏi hoạt động.
 
-Hardening cần làm ngay:
+### 2.12 Admin - Chargers `[AdminChargersController]`
 
-- Charging sessions controller chưa đặt `[Authorize]`.
-- Matrix owner/admin/operator chưa được siết (đặc biệt list/get/start/pause/resume/stop).
-- Device endpoints (`telemetry`, `ack`) chưa có auth/signature riêng cho charger.
+- `GET /api/v1/admin/chargers`: Quản lý danh sách các thiết bị/Tủ cấp sạc.
+- `GET /api/v1/admin/chargers/monitoring`: Lấy Snapshot Dashboard trạng thái Realtime toàn bộ các tụ sạc (đang sạc, rỗi, online, offline).
+- `GET /api/v1/admin/chargers/{id}`: Lấy chi tiết thông tin quản lý một trụ.
+- `POST /api/v1/admin/chargers`: Thêm số code cấu hình tủ điện sạc vào hệ thống.
+- `PUT /api/v1/admin/chargers/{id}`: Đổi cấu hình tên / giao thức tủ sạc.
+- `PUT /api/v1/admin/chargers/{id}/status`: Bật/Tắt chế độ bảo trì thiết bị sạc.
+- `GET /api/v1/admin/chargers/{id}/heartbeats`: Xem tracking Lịch sử Heartbeats (Ping network) từ thiết bị.
+- `DELETE /api/v1/admin/chargers/{id}`: Hủy bỏ trụ sạc.
 
-### 2.5 Billing + Wallet + Payment
+### 2.13 Admin - Invoices `[AdminInvoicesController]`
 
-Đã có:
+- `GET /api/v1/admin/invoices`: Dashboad tra cứu tổng thể hóa đơn do các trạm sạc sinh ra trong hệ thống.
+- `GET /api/v1/admin/invoices/{id}`: Xác minh nội dung bill invoice chi tiết qua quyền Admin.
 
-- Entity/repository `invoices`.
-- Auto tạo invoice khi command `STOP` được ACK thành công hoặc đạt target lượng sạc.
+---
 
-Còn thiếu:
+## 3) Tiến độ Schema / Database Dictionary Update
 
-- Toàn bộ API invoice cho user/admin.
-- Toàn bộ API wallet/payment.
-- Payment webhook flow.
-- Các API thao tác chuyên sâu với `InvoiceService`.
+### 3.1 Business tables hoàn thiện
 
-### 2.6 Notifications + User Devices
+- `users`, `user_roles`, `otp_requests`
+- `stations`, `chargers`, `charger_heartbeats`
+- `charging_sessions`, `charging_telemetry`, `charger_commands`
+- `invoices`, `payment_transactions`, `wallets`, `wallet_transactions`
 
-Trạng thái:
+### 3.2 Các cấu trúc còn thiếu
 
-- Chưa implement domain, repository, service, controller.
-- Chưa có `user_devices`, `notifications`, `user_notifications`.
+- Cần triển khai hạ tầng:
+  - `user_devices`: Push Notification Identifier FCM tokens.
+  - `notifications` & `user_notifications`: Table tracking In-app notifications box.
 
-## 3) Tiến độ schema/domain theo database dictionary
+---
 
-### 3.1 Enums
+## 4) Checklist tracking nhanh theo Module Thực Tế
 
-Đã có:
-
-- `user_role`
-- `station_status`
-- `charger_status`
-- `session_state`
-- `invoice_status`
-- `command_type`
-- `command_status`
-
-Còn thiếu:
-
-- `wallet_tx_type`
-- `notify_type`
-
-### 3.2 Business tables
-
-Đã có:
-
-- `users`
-- `user_roles`
-- `otp_requests`
-- `stations`
-- `chargers`
-- `charging_sessions`
-- `charging_telemetry`
-- `charger_commands`
-- `invoices`
-
-Còn thiếu:
-
-- `wallets`
-- `wallet_transactions`
-- `payment_transactions`
-- `notifications`
-- `user_notifications`
-- `user_devices`
-- `charger_heartbeats`
-
-## 4) Ưu tiên implementation cập nhật
-
-### P0 - Bắt buộc trước khi mở rộng API mới
-
-- [x] Thêm `[Authorize]` cho `ChargingSessionsController`.
-- [x] Bổ sung owner-check cho session endpoints; tách quyền admin/operator rõ ràng.
-- [x] Bảo mật device endpoints (`telemetry`, `ack`) bằng Device Secret thông qua cơ chế xác thực Username/Password của MQTT Broker.
-- [x] Sửa flow OTP verify email change để đồng bộ purpose.
-
-### P1 - Hoàn tất Core Charging Phase 1
-
-- [x] `GET /api/v1/stations/{stationId}/chargers` (dùng lại `ChargerService.ListByStationAsync`).
-- [ ] `GET /api/v1/chargers/{chargerCode}/commands/pending`. (Không cần thiết)
-- [x] Heartbeat persistence: tạo `charger_heartbeats` + endpoint admin xem history.
-- [x] `GET /api/v1/admin/chargers/monitoring`.
-- [x] `GET /api/v1/stations/nearby`.
-
-### P2 - Billing/Wallet/Payment
-
-- [ ] Xây dựng các Controller cho Invoice `InvoicesController`.
-- [ ] Wallet domain + repositories + APIs (`/wallets/me`, transactions, topup).
-- [ ] Payment transactions + webhook (mock trước, provider thật sau).
-- [ ] Thanh toán hóa đơn bằng ví và flow đổi trạng thái session/invoice.
-
-### P3 - Notifications + Device
-
-- [ ] `user_devices` APIs (`GET/POST/DELETE/deactivate`).
-- [ ] Notification inbox user (`list`, `read`, `read-all`).
-- [ ] Admin notification broadcast/target user + push FCM.
-
-### P4 - Hardening + Quality
-
-- [ ] Idempotency key cho topup/pay.
-- [ ] Audit log cho command/session/payment.
-- [ ] Rate limit cho auth/device endpoints.
-- [ ] Integration tests cho core flow: create session -> start -> telemetry -> stop -> ack -> invoice.
-
-## 5) Definition of Done (DoD)
-
-Mỗi endpoint chỉ được đánh dấu "xong" khi đạt đủ:
-
-- [ ] DTO request/response + validation.
-- [ ] Authorization đúng matrix role/owner.
-- [ ] Unit tests service layer.
-- [ ] Integration tests controller (happy path + error path).
-- [ ] Migration/schema map đúng với database dictionary.
-- [ ] Logging/trace cho thao tác quan trọng.
-
-## 6) Checklist tracking nhanh
-
-- [x] Auth APIs
-- [x] User profile APIs cơ bản
-- [x] Admin users APIs
-- [x] Stations APIs cơ bản
-- [x] Chargers APIs cơ bản
-- [x] Charging sessions flow cơ bản (kèm target amount)
-- [x] Telemetry ingest + command ack + auto invoice (MQTT path)
-- [x] MQTT worker + dispatcher + handlers
-- [x] SignalR realtime telemetry
-- [x] Station chargers endpoint
-- [x] Pending commands endpoint
-- [x] Heartbeat APIs + heartbeat history table
-- [ ] Invoice APIs đầy đủ
-- [ ] Wallet APIs
-- [ ] Payment APIs
-- [ ] Notification + user devices APIs
-- [ ] Test coverage cho core flow
+- [x] Auth APIs & User profile APIs cơ bản
+- [x] Các API Admin (Users, Invoices, Chargers, Stations)
+- [x] Danh sách Trạm sạc (Stations) & Định tuyến tìm Nearby (Geo)
+- [x] Danh sách Thiết bị sạc công cộng & Monitoring
+- [x] Lịch sử Heartbeat (Network health checks đối với IOT)
+- [x] Phiên giao dịch sạc, Điều khiển lệnh sạc (Kèm start/stop/resume/target amount)
+- [x] Thiết bị đầu cuối (Telemetry ingest + command ack + auto invoice từ MQTT path)
+- [x] Wallets API & Payment Integration API (VNPAY IPN & Topup/Pay)
+- [x] Fix lỗ hổng bảo mật: Thêm `[Authorize]` trên `ChargingSessionsController` thành công.
+- [ ] Chưa có API riêng để app End-User tra cứu danh sách các phiên sạc của MÌNH (`/api/v1/users/me/charging-sessions`). Thay vào đó đang mix ở `GET /admin/charging-sessions`.
+- [ ] Notification + user mobile devices bind token APIs (`POST /user/devices`).
+- [ ] Thêm Role/Owner check rành mạch cho các Sessions Endpoints để user không trỏ lệnh điều khiển (`Start/Stop`) được râu ông nọ sang cằm bà kia (nếu id lộ) thông qua middleware service layer authorization.

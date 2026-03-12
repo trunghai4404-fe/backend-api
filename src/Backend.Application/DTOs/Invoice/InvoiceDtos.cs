@@ -9,5 +9,14 @@ public record InvoiceResponse(
     decimal Amount,
     string Currency,
     InvoiceStatus Status,
-    DateTime CreatedAt
+    DateTime? PaidAt,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? UpdatedAt
+);
+
+public record PagedResult<T>(
+    int Page,
+    int PageSize,
+    long Total,
+    IReadOnlyList<T> Items
 );

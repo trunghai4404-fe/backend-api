@@ -11,13 +11,20 @@ public class ChargingSessionService
     private readonly IChargerRepository _chargers;
     private readonly IInvoiceRepository _invoices;
     private readonly ICurrentUserService _currentUsers;
+    private readonly IWalletRepository _wallets;
 
-    public ChargingSessionService(IChargingSessionRepository sessions, IChargerRepository chargers, IInvoiceRepository invoices, ICurrentUserService currentUsers)
+    public ChargingSessionService(
+        IChargingSessionRepository sessions,
+        IChargerRepository chargers,
+        IInvoiceRepository invoices,
+        ICurrentUserService currentUsers,
+        IWalletRepository wallets)
     {
         _sessions = sessions;
         _chargers = chargers;
         _invoices = invoices;
         _currentUsers = currentUsers;
+        _wallets = wallets;
     }
 
     public async Task<SessionDetailResponse> CreateAsync(CreateSessionRequest req, CancellationToken ct)
@@ -31,9 +38,14 @@ public class ChargingSessionService
         if (charger.Status != ChargerStatus.AVAILABLE)
             throw new InvalidOperationException("Charger không sẵn sàng.");
 
-        // check min target amount
         if (req.TargetAmount != 0 && req.TargetAmount < 100000)
-            throw new InvalidOperationException("Số tiền tối thiểu là 100.000 VND");
+            throw new InvalidOperationException("Số tiền thiết lập cho lượt sạc tối thiểu là 100.000 VND");
+
+        var wallet = await _wallets.GetOrCreateByUserIdAsync(userId, ct);
+
+        // check wallet balance for target amount
+        if (req.TargetAmount.HasValue && req.TargetAmount.Value != 0 && wallet.Balance < req.TargetAmount.Value)
+            throw new InvalidOperationException("Số dư ví không đủ để bắt đầu lượt sạc với số tiền yêu cầu.");
 
         var session = new ChargingSession
         {

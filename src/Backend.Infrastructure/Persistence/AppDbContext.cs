@@ -22,11 +22,17 @@ public class AppDbContext : DbContext
     public DbSet<ChargerCommand> ChargerCommands => Set<ChargerCommand>();
     public DbSet<ChargingTelemetry> ChargingTelemetry => Set<ChargingTelemetry>();
     public DbSet<ChargerHeartbeat> ChargerHeartbeats => Set<ChargerHeartbeat>();
+    public DbSet<Wallet> Wallets => Set<Wallet>();
+    public DbSet<WalletTransaction> WalletTransactions => Set<WalletTransaction>();
+    public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasPostgresEnum<UserRole>();
         modelBuilder.HasPostgresEnum<StationStatus>();
+        modelBuilder.HasPostgresEnum<WalletTxType>();
+        modelBuilder.HasPostgresEnum<PaymentStatus>();
+        modelBuilder.HasPostgresEnum<PaymentType>();
         modelBuilder.ApplyConfiguration(new StationConfig());
         modelBuilder.ApplyConfiguration(new ChargerConfig());
         modelBuilder.ApplyConfiguration(new ChargingSessionConfig());

@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Backend.Application.Interfaces;
 using Backend.Infrastructure.Repositories;
 using Backend.Infrastructure.Email;
+using Backend.Infrastructure.Payment.VnPay;
 using Backend.Application.Mqtt;
 using Backend.Application.Mqtt.Handlers;
 using Backend.Infrastructure.Messaging.Mqtt;
@@ -79,6 +80,7 @@ builder.Services.AddScoped<InvoiceService>();
 builder.Services.AddScoped<TelemetryService>();
 builder.Services.AddScoped<CommandService>();
 builder.Services.AddScoped<ChargingSessionService>();
+builder.Services.AddScoped<WalletService>();
 builder.Services.AddHttpContextAccessor();
 
 builder.Services.AddScoped<IUserRepository, UserRepository>();
@@ -90,6 +92,8 @@ builder.Services.AddScoped<IChargingSessionRepository, ChargingSessionRepository
 builder.Services.AddScoped<IChargerCommandRepository, ChargerCommandRepository>();
 builder.Services.AddScoped<IChargingTelemetryRepository, ChargingTelemetryRepository>();
 builder.Services.AddScoped<IChargerHeartbeatRepository, ChargerHeartBeatRepository>();
+builder.Services.AddScoped<IWalletRepository, WalletRepository>();
+builder.Services.AddScoped<IPaymentTransactionRepository, PaymentTransactionRepository>();
 
 builder.Services.AddScoped<IPasswordHasher, BcryptPasswordHasher>();
 builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
@@ -100,6 +104,9 @@ builder.Services.AddScoped<IRealtimeNotifier, RealtimeNotifier>();
 
 builder.Services.Configure<EmailSettings>(builder.Configuration.GetSection("Email"));
 builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
+
+builder.Services.Configure<VnPayConfig>(builder.Configuration.GetSection("VnPay"));
+builder.Services.AddScoped<IVnPayService, VnPayService>();
 
 
 // MQTT client singleton
