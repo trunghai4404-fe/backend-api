@@ -28,9 +28,17 @@ public class UserConfig : IEntityTypeConfiguration<User>
         b.Property(x => x.UpdatedAt).HasColumnName("updated_at");
         b.Property(x => x.LastLoginAt).HasColumnName("last_login_at");
 
+        b.Property(x => x.VehicleModelId).HasColumnName("vehicle_model_id");
+
         b.HasIndex(x => x.Phone).IsUnique();
         b.HasIndex(x => x.Email).IsUnique();
 
         b.HasMany(x => x.Roles).WithOne(x => x.User).HasForeignKey(x => x.UserId);
+
+        b.HasOne(x => x.VehicleModel)
+            .WithMany()
+            .HasForeignKey(x => x.VehicleModelId)
+            .OnDelete(DeleteBehavior.SetNull)
+            .IsRequired(false);
     }
-}
+}

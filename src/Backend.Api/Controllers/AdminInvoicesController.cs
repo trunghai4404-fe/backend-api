@@ -1,3 +1,5 @@
+using Backend.Application.DTOs.Common;
+using Backend.Application.DTOs.Invoice;
 using Backend.Application.Services;
 using Backend.Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
@@ -28,14 +30,14 @@ public class AdminInvoicesController : ControllerBase
         CancellationToken ct = default)
     {
         var res = await _invoices.SearchInvoicesAsync(userId, status, from, to, page, pageSize, ct);
-        return Ok(new { success = true, data = res });
+        return Ok(ApiResponse.Ok(res));
     }
 
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> Get(Guid id, CancellationToken ct)
     {
         var res = await _invoices.GetInvoiceByIdAsync(id, ct);
-        if (res == null) return NotFound(new { success = false, message = "Invoice không tồn tại." });
-        return Ok(new { success = true, data = res });
+        if (res == null) return NotFound(ApiResponse.Fail("Invoice không tồn tại.", "NOT_FOUND"));
+        return Ok(ApiResponse.Ok(res));
     }
 }

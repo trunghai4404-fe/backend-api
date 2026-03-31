@@ -13,21 +13,24 @@ public class CommandService
     private readonly IChargerCommandRepository _commands;
     private readonly IChargerRepository _chargers;
     private readonly IInvoiceRepository _invoices;
-
+    private readonly IBookingRepository _bookings;
     private readonly IMqttPublisher _mqttPublisher;
+
     public CommandService(
-            IUnitOfWork uow,
-            IChargingSessionRepository sessions,
-            IChargerCommandRepository commands,
-            IChargerRepository chargers,
-            IInvoiceRepository invoices,
-            IMqttPublisher mqttPublisher)
+        IUnitOfWork uow,
+        IChargingSessionRepository sessions,
+        IChargerCommandRepository commands,
+        IChargerRepository chargers,
+        IInvoiceRepository invoices,
+        IBookingRepository bookings,
+        IMqttPublisher mqttPublisher)
     {
         _uow = uow;
         _sessions = sessions;
         _commands = commands;
         _chargers = chargers;
         _invoices = invoices;
+        _bookings = bookings;
         _mqttPublisher = mqttPublisher;
     }
 
@@ -64,7 +67,6 @@ public class CommandService
         await _commands.AddAsync(cmd, ct);
         await _commands.SaveChangesAsync(ct);
 
-        // Publish command to MQTT
         var topic = $"chargers/{charger.ChargerCode}/commands";
         var payload = JsonSerializer.Serialize(new
         {
@@ -74,21 +76,18 @@ public class CommandService
             targetAmount = type == CommandType.START ? session.TargetAmount : null
         }, new JsonSerializerOptions { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull });
         await _mqttPublisher.PublishAsync(topic, payload, ct);
-        // ==========================================
 
         return new CommandResponse(cmd.Id, cmd.ChargerId, cmd.SessionId, cmd.Type, cmd.Status, cmd.RequestedAt, null, null, null);
     }
 
     public async Task AckAsync(string chargerCode, Guid commandId, AckCommandRequest req, CancellationToken ct)
     {
-        // 1. Tìm kiếm dữ liệu
         var charger = await _chargers.FindByCodeAsync(chargerCode, ct)
             ?? throw new InvalidOperationException("ChargerCode không tồn tại.");
 
         var cmd = await _commands.FindByIdAsync(commandId, ct)
             ?? throw new InvalidOperationException("Command không tồn tại.");
 
-        // Kiểm tra tính hợp lệ
         if (cmd.ChargerId != charger.Id)
             throw new InvalidOperationException("Command không thuộc charger này.");
 
@@ -98,74 +97,74 @@ public class CommandService
         var session = await _sessions.FindByIdAsync(cmd.SessionId, ct)
             ?? throw new InvalidOperationException("Session không tồn tại.");
 
-        // 2. Bắt đầu xử lý logic
-        try
+        if (!req.Success)
         {
-            if (!req.Success)
+            cmd.Status = CommandStatus.FAILED;
+            cmd.FailedAt = DateTime.UtcNow;
+            cmd.ErrorMessage = req.ErrorMessage;
+            cmd.ResponsePayload = req.ResponsePayload;
+            session.State = SessionState.FAILED;
+        }
+        else
+        {
+            cmd.Status = CommandStatus.ACKED;
+            cmd.AckedAt = DateTime.UtcNow;
+            cmd.ResponsePayload = req.ResponsePayload;
+
+            switch (cmd.Type)
             {
-                cmd.Status = CommandStatus.FAILED;
-                cmd.FailedAt = DateTime.UtcNow;
-                cmd.ErrorMessage = req.ErrorMessage;
-                cmd.ResponsePayload = req.ResponsePayload;
+                case CommandType.START:
+                    session.State = SessionState.RUNNING;
+                    session.StartAt ??= DateTime.UtcNow;
+                    charger.Status = ChargerStatus.OCCUPIED;
+                    break;
 
-                session.State = SessionState.FAILED;
-            }
-            else
-            {
-                cmd.Status = CommandStatus.ACKED;
-                cmd.AckedAt = DateTime.UtcNow;
-                cmd.ResponsePayload = req.ResponsePayload;
+                case CommandType.PAUSE:
+                    session.State = SessionState.PAUSED;
+                    break;
 
-                switch (cmd.Type)
-                {
-                    case CommandType.START:
-                        session.State = SessionState.RUNNING;
-                        session.StartAt ??= DateTime.UtcNow;
-                        charger.Status = ChargerStatus.OCCUPIED;
-                        break;
+                case CommandType.RESUME:
+                    session.State = SessionState.RUNNING;
+                    break;
 
-                    case CommandType.PAUSE:
-                        session.State = SessionState.PAUSED;
-                        break;
+                case CommandType.STOP:
+                    session.State = SessionState.STOPPED;
+                    session.EndAt ??= DateTime.UtcNow;
+                    charger.Status = ChargerStatus.AVAILABLE;
 
-                    case CommandType.RESUME:
-                        session.State = SessionState.RUNNING;
-                        break;
+                    var existing = await _invoices.FindBySessionIdAsync(session.Id, ct);
+                    if (existing == null)
+                    {
+                        var booking = await _bookings.GetActiveBookingForUserAndChargerAsync(session.UserId, session.ChargerId, ct);
+                        decimal payableAmount = session.Cost;
 
-                    case CommandType.STOP:
-                        session.State = SessionState.STOPPED;
-                        session.EndAt ??= DateTime.UtcNow;
-                        charger.Status = ChargerStatus.AVAILABLE;
-
-                        // Invoice logic
-                        var existing = await _invoices.FindBySessionIdAsync(session.Id, ct);
-                        if (existing == null)
+                        if (booking != null)
                         {
-                            await _invoices.AddAsync(new Invoice
-                            {
-                                Id = Guid.NewGuid(),
-                                SessionId = session.Id,
-                                UserId = session.UserId,
-                                Amount = session.Cost,
-                                Currency = session.Currency,
-                                Status = InvoiceStatus.UNPAID
-                            }, ct);
-                            session.State = SessionState.BILLED;
+                            payableAmount = Math.Max(0m, session.Cost - booking.BookingFee);
+                            booking.Status = BookingStatus.Completed;
                         }
-                        break;
-                }
+
+                        var invoiceStatus = payableAmount == 0m ? InvoiceStatus.PAID : InvoiceStatus.UNPAID;
+                        await _invoices.AddAsync(new Invoice
+                        {
+                            Id = Guid.NewGuid(),
+                            SessionId = session.Id,
+                            UserId = session.UserId,
+                            Amount = payableAmount,
+                            Currency = session.Currency,
+                            Status = invoiceStatus,
+                            PaidAt = invoiceStatus == InvoiceStatus.PAID ? DateTime.UtcNow : null
+                        }, ct);
+
+                        session.State = SessionState.BILLED;
+                    }
+                    break;
             }
-
-            session.UpdatedAt = DateTime.UtcNow;
-            charger.UpdatedAt = DateTime.UtcNow;
-
-            // 3. Lưu tất cả thay đổi
-            await _uow.SaveChangesAsync(ct);
         }
-        catch (Exception)
-        {
-            // Log error ở đây nếu cần
-            throw;
-        }
+
+        session.UpdatedAt = DateTime.UtcNow;
+        charger.UpdatedAt = DateTime.UtcNow;
+
+        await _uow.SaveChangesAsync(ct);
     }
 }

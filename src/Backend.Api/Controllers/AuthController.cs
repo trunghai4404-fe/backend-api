@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Backend.Application.DTOs.Auth;
+using Backend.Application.DTOs.Common;
 using Backend.Application.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -17,28 +18,28 @@ public class AuthController : ControllerBase
     public async Task<IActionResult> Register(RegisterRequest req, CancellationToken ct)
     {
         await _auth.RegisterAsync(req, ct);
-        return Ok(new { success = true, message = "Đăng ký thành công. Vui lòng xác thực OTP." });
+        return Ok(ApiResponse.Ok("Đăng ký thành công. Vui lòng xác thực OTP."));
     }
 
     [HttpPost("request-otp")]
     public async Task<IActionResult> RequestOtp(RequestOtpRequest req, CancellationToken ct)
     {
         await _auth.RequestOtpAsync(req, ct);
-        return Ok(new { success = true, message = "OTP đã được gửi." });
+        return Ok(ApiResponse.Ok("OTP đã được gửi."));
     }
 
     [HttpPost("verify-otp")]
     public async Task<IActionResult> VerifyOtp(VerifyOtpRequest req, CancellationToken ct)
     {
         await _auth.VerifyOtpAsync(req, ct);
-        return Ok(new { success = true, message = "Xác thực OTP thành công." });
+        return Ok(ApiResponse.Ok("Xác thực OTP thành công."));
     }
 
     [HttpPost("login")]
     public async Task<IActionResult> Login(LoginRequest req, CancellationToken ct)
     {
         var res = await _auth.LoginAsync(req, ct);
-        return Ok(new { success = true, data = res });
+        return Ok(new { success = res.Success, data = res.Data, message = res.Message, errorCode = res.ErrorCode });
     }
 
     [Authorize]
@@ -47,21 +48,21 @@ public class AuthController : ControllerBase
     {
         var userId = GetUserId();
         await _auth.ChangePasswordAsync(userId, req, ct);
-        return Ok(new { success = true, message = "Đổi mật khẩu thành công." });
+        return Ok(ApiResponse.Ok("Đổi mật khẩu thành công."));
     }
 
     [HttpPost("forgot-password/request-otp")]
     public async Task<IActionResult> ForgotPasswordRequestOtp(ForgotPasswordRequestOtp req, CancellationToken ct)
     {
         await _auth.ForgotPasswordRequestOtpAsync(req, ct);
-        return Ok(new { success = true, message = "OTP đặt lại mật khẩu đã được gửi." });
+        return Ok(ApiResponse.Ok("OTP đặt lại mật khẩu đã được gửi."));
     }
 
     [HttpPost("forgot-password/confirm")]
     public async Task<IActionResult> ForgotPasswordConfirm(ForgotPasswordConfirm req, CancellationToken ct)
     {
         await _auth.ForgotPasswordConfirmAsync(req, ct);
-        return Ok(new { success = true, message = "Đặt lại mật khẩu thành công." });
+        return Ok(ApiResponse.Ok("Đặt lại mật khẩu thành công."));
     }
 
     private Guid GetUserId()

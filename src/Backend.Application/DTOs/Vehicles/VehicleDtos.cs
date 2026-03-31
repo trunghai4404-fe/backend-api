@@ -1,0 +1,93 @@
+namespace Backend.Application.DTOs.Vehicles;
+
+// ========================
+// VEHICLE MODEL
+// ========================
+
+public record VehicleModelResponse(
+    Guid Id,
+    string Brand,
+    string ModelName,
+    double BatteryCapacityKwh,
+    double EnergyConsumptionKwhPerKm,
+    string? ImageUrl
+);
+
+// ========================
+// PATCH USER VEHICLE
+// ========================
+
+/// <summary>Chọn hoặc xóa xe trong profile (null = bỏ chọn xe)</summary>
+public record UpdateMyVehicleRequest(
+    Guid? VehicleModelId
+);
+
+// ========================
+// JOURNEY CALCULATION
+// ========================
+
+/// <summary>Tính lượng điện cần sạc cho một hành trình</summary>
+public record JourneyCalcRequest(
+    double DistanceKm,          // Khoảng cách hành trình (km) – lấy từ Google Maps
+    double CurrentBatteryPct,   // % pin hiện tại (0–100)
+    double SafetyBufferPct = 15 // % pin an toàn tối thiểu khi đến nơi (mặc định 15%)
+);
+
+/// <summary>
+/// Tọa độ một điểm trên tuyến đường (waypoint từ Google Maps Directions API).
+/// </summary>
+public record RouteWaypoint(double Lat, double Lng);
+
+/// <summary>
+/// Yêu cầu tính hành trình khi chưa ở trạm sạc.
+/// Gửi kèm danh sách waypoints dọc tuyến đường (từ Google Maps) để tìm trạm gần nhất.
+/// </summary>
+public record JourneyCalcOnRouteRequest(
+    double DistanceKm,
+    double CurrentBatteryPct,
+    /// <summary>Danh sách tọa độ dọc tuyến đường (polyline points từ Google Maps)</summary>
+    List<RouteWaypoint> Waypoints,
+    double SafetyBufferPct = 15
+);
+
+/// <summary>Thông tin trạm sạc được gợi ý gần nhất trên tuyến đường.</summary>
+public record NearestStationSuggestion(
+    Guid StationId,
+    string StationName,
+    string StationAddress,
+    decimal Lat,
+    decimal Lng,
+    /// <summary>Khoảng cách từ điểm gần nhất trên tuyến đường đến trạm (km)</summary>
+    double DistanceFromRouteKm,
+    Guid ChargerId,
+    string ChargerCode,
+    string? ChargerDisplayName,
+    decimal PricePerKwh
+);
+
+public record JourneyCalcResponse(
+    // Thông tin xe
+    string Brand,
+    string ModelName,
+    double BatteryCapacityKwh,
+    double EnergyConsumptionKwhPerKm,
+
+    // Hành trình
+    double DistanceKm,
+    double CurrentBatteryPct,
+    double SafetyBufferPct,
+
+    // Kết quả tính toán
+    double RequiredEnergyKwh,       // Năng lượng cần cho hành trình
+    double CurrentEnergyKwh,        // Năng lượng hiện có trong pin
+    double NeedToChargeKwh,         // Cần sạc thêm bao nhiêu kWh (0 nếu đủ)
+    decimal EstimatedChargeCost,    // Chi phí ước tính (VND) tại trụ hiện tại
+    bool IsEnoughToContinue,        // true = đủ pin, không cần sạc
+    string Message,                 // Thông điệp hiển thị cho người dùng
+
+    /// <summary>
+    /// Trạm sạc gợi ý gần nhất trên tuyến đường.
+    /// Null khi user đang ở trạm cụ thể (endpoint /chargers/{id}/journey-calc).
+    /// </summary>
+    NearestStationSuggestion? SuggestedStation = null
+);

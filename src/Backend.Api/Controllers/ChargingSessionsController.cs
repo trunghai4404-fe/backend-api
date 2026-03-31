@@ -1,4 +1,5 @@
 using Backend.Application.DTOs.ChargingSessions;
+using Backend.Application.DTOs.Common;
 using Backend.Application.Services;
 using Backend.Domain.Enums;
 using Microsoft.AspNetCore.Mvc;
@@ -35,7 +36,7 @@ public class ChargingSessionsController : ControllerBase
     )
     {
         var res = await _sessions.ListAsync(userId, chargerId, state, from, to, page, pageSize, ct);
-        return Ok(new { success = true, data = res });
+        return Ok(ApiResponse.Ok(res));
 
     }
     [HttpPost]
@@ -43,7 +44,7 @@ public class ChargingSessionsController : ControllerBase
     public async Task<IActionResult> Create([FromBody] CreateSessionRequest req, CancellationToken ct)
     {
         var res = await _sessions.CreateAsync(req, ct);
-        return Ok(new { success = true, data = res });
+        return Ok(ApiResponse.Ok(res));
     }
 
     [HttpGet("{id:guid}")]
@@ -51,8 +52,8 @@ public class ChargingSessionsController : ControllerBase
     public async Task<IActionResult> Get(Guid id, CancellationToken ct)
     {
         var res = await _sessions.GetByIdAsync(id, ct);
-        if (res == null) return NotFound(new { success = false, message = "Session không tồn tại." });
-        return Ok(new { success = true, data = res });
+        if (res == null) return NotFound(ApiResponse.Fail("Session không tồn tại.", "NOT_FOUND"));
+        return Ok(ApiResponse.Ok(res));
     }
 
     [HttpPost("{id:guid}/start")]
@@ -60,7 +61,7 @@ public class ChargingSessionsController : ControllerBase
     public async Task<IActionResult> Start(Guid id, CancellationToken ct)
     {
         var cmd = await _commands.QueueAsync(id, CommandType.START, ct);
-        return Ok(new { success = true, data = cmd });
+        return Ok(ApiResponse.Ok(cmd));
     }
 
     [HttpPost("{id:guid}/pause")]
@@ -68,7 +69,7 @@ public class ChargingSessionsController : ControllerBase
     public async Task<IActionResult> Pause(Guid id, CancellationToken ct)
     {
         var cmd = await _commands.QueueAsync(id, CommandType.PAUSE, ct);
-        return Ok(new { success = true, data = cmd });
+        return Ok(ApiResponse.Ok(cmd));
     }
 
     [HttpPost("{id:guid}/resume")]
@@ -76,7 +77,7 @@ public class ChargingSessionsController : ControllerBase
     public async Task<IActionResult> Resume(Guid id, CancellationToken ct)
     {
         var cmd = await _commands.QueueAsync(id, CommandType.RESUME, ct);
-        return Ok(new { success = true, data = cmd });
+        return Ok(ApiResponse.Ok(cmd));
     }
 
     [HttpPost("{id:guid}/stop")]
@@ -84,6 +85,6 @@ public class ChargingSessionsController : ControllerBase
     public async Task<IActionResult> Stop(Guid id, CancellationToken ct)
     {
         var cmd = await _commands.QueueAsync(id, CommandType.STOP, ct);
-        return Ok(new { success = true, data = cmd });
+        return Ok(ApiResponse.Ok(cmd));
     }
 }

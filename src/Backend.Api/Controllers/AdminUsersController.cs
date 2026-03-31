@@ -1,4 +1,5 @@
 using Backend.Application.DTOs.Admin;
+using Backend.Application.DTOs.Common;
 using Backend.Application.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -25,7 +26,7 @@ public class AdminUsersController : ControllerBase
         CancellationToken ct = default)
     {
         var res = await _admin.ListUsersAsync(search, isActive, isVerified, page, pageSize, ct);
-        return Ok(new { success = true, data = res });
+        return Ok(ApiResponse.Ok(res));
     }
 
     // GET /api/v1/admin/users/{id}
@@ -33,7 +34,7 @@ public class AdminUsersController : ControllerBase
     public async Task<IActionResult> Get(Guid id, CancellationToken ct)
     {
         var res = await _admin.GetUserAsync(id, ct);
-        return Ok(new { success = true, data = res });
+        return Ok(ApiResponse.Ok(res));
     }
 
     // PUT /api/v1/admin/users/{id}/status
@@ -41,7 +42,7 @@ public class AdminUsersController : ControllerBase
     public async Task<IActionResult> UpdateStatus(Guid id, UpdateUserStatusRequest req, CancellationToken ct)
     {
         await _admin.UpdateStatusAsync(id, req, ct);
-        return Ok(new { success = true, message = "Cập nhật trạng thái user thành công." });
+        return Ok(ApiResponse.Ok("Cập nhật trạng thái user thành công."));
     }
 
     // GET /api/v1/admin/users/{id}/roles
@@ -49,7 +50,7 @@ public class AdminUsersController : ControllerBase
     public async Task<IActionResult> GetRoles(Guid id, CancellationToken ct)
     {
         var res = await _admin.GetRolesAsync(id, ct);
-        return Ok(new { success = true, data = res });
+        return Ok(ApiResponse.Ok(res));
     }
 
     // PUT /api/v1/admin/users/{id}/roles
@@ -57,6 +58,6 @@ public class AdminUsersController : ControllerBase
     public async Task<IActionResult> UpdateRoles(Guid id, UpdateUserRolesRequest req, CancellationToken ct)
     {
         await _admin.UpdateRolesAsync(id, req, ct);
-        return Ok(new { success = true, message = "Cập nhật role thành công." });
+        return Ok(ApiResponse.Ok("Cập nhật role thành công."));
     }
 }

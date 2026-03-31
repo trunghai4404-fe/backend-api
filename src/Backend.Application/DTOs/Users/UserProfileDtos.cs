@@ -7,7 +7,9 @@ public record UserMeResponse(
     string? FullName,
     bool IsVerified,
     bool IsActive,
-    string[] Roles
+    string[] Roles,
+    Guid? VehicleModelId,
+    string? VehicleModelName   // "<Brand> <ModelName>" hoặc null nếu chưa chọn
 );
 
 public record UpdateMyProfileRequest(

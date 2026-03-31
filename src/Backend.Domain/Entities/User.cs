@@ -15,7 +15,10 @@ public class User : BaseEntity
     public bool IsActive { get; set; } = true;
     public DateTimeOffset? LastLoginAt { get; set; }
 
+    /// <summary>FK đến xe người dùng đang dùng (nullable – chưa chọn xe)</summary>
+    public Guid? VehicleModelId { get; set; }
+    public VehicleModel? VehicleModel { get; set; }
+
     public ICollection<UserRoleMap> Roles { get; set; } = new List<UserRoleMap>();
-
-
 }
+

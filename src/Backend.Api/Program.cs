@@ -17,6 +17,7 @@ using MQTTnet;
 using MQTTnet.Extensions.ManagedClient;
 using Backend.Infrastructure.Realtime.Hubs;
 using Backend.Infrastructure.Realtime;
+using Backend.Infrastructure.BackgroundJobs;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -81,6 +82,8 @@ builder.Services.AddScoped<TelemetryService>();
 builder.Services.AddScoped<CommandService>();
 builder.Services.AddScoped<ChargingSessionService>();
 builder.Services.AddScoped<WalletService>();
+builder.Services.AddScoped<BookingService>();
+builder.Services.AddScoped<VehicleService>();
 builder.Services.AddHttpContextAccessor();
 
 builder.Services.AddScoped<IUserRepository, UserRepository>();
@@ -94,6 +97,8 @@ builder.Services.AddScoped<IChargingTelemetryRepository, ChargingTelemetryReposi
 builder.Services.AddScoped<IChargerHeartbeatRepository, ChargerHeartBeatRepository>();
 builder.Services.AddScoped<IWalletRepository, WalletRepository>();
 builder.Services.AddScoped<IPaymentTransactionRepository, PaymentTransactionRepository>();
+builder.Services.AddScoped<IBookingRepository, BookingRepository>();
+builder.Services.AddScoped<IVehicleModelRepository, VehicleModelRepository>();
 
 builder.Services.AddScoped<IPasswordHasher, BcryptPasswordHasher>();
 builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
@@ -115,6 +120,7 @@ builder.Services.AddSingleton<IManagedMqttClient>(_ => new MqttFactory().CreateM
 // Worker + publisher
 builder.Services.AddSingleton<IMqttPublisher, MqttPublisher>();
 builder.Services.AddHostedService<MqttWorker>();
+builder.Services.AddHostedService<BookingTimeoutWorker>(); // Booking timeout check mỗi 30s
 
 // Dispatcher + handlers
 builder.Services.AddScoped<IMqttMessageDispatcher, MqttMessageDispatcher>();

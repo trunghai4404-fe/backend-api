@@ -24,8 +24,77 @@ namespace Backend.Infrastructure.Persistence.Migrations
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "payment_type", new[] { "topup", "invoice_payment" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "station_status", new[] { "active", "inactive" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "user_role", new[] { "admin", "operator", "user" });
-            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "wallet_tx_type", new[] { "topup", "payment", "refund" });
+            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "wallet_tx_type", new[] { "topup", "payment", "refund", "booking_fee" });
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+
+            modelBuilder.Entity("Backend.Domain.Entities.Booking", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("BookingCode")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("booking_code");
+
+                    b.Property<decimal>("BookingFee")
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("booking_fee");
+
+                    b.Property<Guid>("ChargerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("charger_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<double>("DistanceKm")
+                        .HasColumnType("double precision")
+                        .HasColumnName("distance_km");
+
+                    b.Property<DateTime>("ExpiryTime")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("expiry_time");
+
+                    b.Property<DateTime>("StartTime")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("start_time");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasDefaultValue("Pending")
+                        .HasColumnName("status");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("updated_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BookingCode")
+                        .IsUnique();
+
+                    b.HasIndex("ChargerId", "Status");
+
+                    b.HasIndex("UserId", "Status");
+
+                    b.ToTable("bookings", (string)null);
+                });
 
             modelBuilder.Entity("Backend.Domain.Entities.Charger", b =>
                 {
@@ -633,6 +702,10 @@ namespace Backend.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
 
+                    b.Property<Guid?>("VehicleModelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("vehicle_model_id");
+
                     b.HasKey("Id");
 
                     b.HasIndex("Email")
@@ -640,6 +713,8 @@ namespace Backend.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("Phone")
                         .IsUnique();
+
+                    b.HasIndex("VehicleModelId");
 
                     b.ToTable("users", (string)null);
                 });
@@ -661,6 +736,64 @@ namespace Backend.Infrastructure.Persistence.Migrations
                     b.HasKey("UserId", "Role");
 
                     b.ToTable("user_roles", (string)null);
+                });
+
+            modelBuilder.Entity("Backend.Domain.Entities.VehicleModel", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<double>("BatteryCapacityKwh")
+                        .HasColumnType("double precision")
+                        .HasColumnName("battery_capacity_kwh");
+
+                    b.Property<string>("Brand")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("brand");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<double>("EnergyConsumptionKwhPerKm")
+                        .HasColumnType("double precision")
+                        .HasColumnName("energy_consumption_kwh_per_km");
+
+                    b.Property<string>("ImageUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("image_url");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("is_active");
+
+                    b.Property<string>("ModelName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("model_name");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("updated_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Brand", "ModelName")
+                        .IsUnique();
+
+                    b.ToTable("vehicle_models", (string)null);
                 });
 
             modelBuilder.Entity("Backend.Domain.Entities.Wallet", b =>
@@ -731,6 +864,25 @@ namespace Backend.Infrastructure.Persistence.Migrations
                     b.HasIndex("WalletId");
 
                     b.ToTable("WalletTransactions");
+                });
+
+            modelBuilder.Entity("Backend.Domain.Entities.Booking", b =>
+                {
+                    b.HasOne("Backend.Domain.Entities.Charger", "Charger")
+                        .WithMany()
+                        .HasForeignKey("ChargerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Backend.Domain.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Charger");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("Backend.Domain.Entities.Charger", b =>
@@ -835,6 +987,16 @@ namespace Backend.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Backend.Domain.Entities.User", b =>
+                {
+                    b.HasOne("Backend.Domain.Entities.VehicleModel", "VehicleModel")
+                        .WithMany()
+                        .HasForeignKey("VehicleModelId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("VehicleModel");
                 });
 
             modelBuilder.Entity("Backend.Domain.Entities.UserRoleMap", b =>

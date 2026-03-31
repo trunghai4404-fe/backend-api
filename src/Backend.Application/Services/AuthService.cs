@@ -38,15 +38,15 @@ public class AuthService
 
         if (string.IsNullOrWhiteSpace(req.Phone) && string.IsNullOrWhiteSpace(req.Email))
         {
-            throw new InvalidOperationException("Số điện thoại hoặc email là bắt buộc");
+            throw new Backend.Domain.Exceptions.BusinessException("Số điện thoại hoặc email là bắt buộc", "REQUIRED_FIELD");
         }
         if (!string.IsNullOrWhiteSpace(req.Phone) && await _users.PhoneExistsAsync(req.Phone, ct))
         {
-            throw new InvalidOperationException("Số điện thoại đã tồn tại");
+            throw new Backend.Domain.Exceptions.BusinessException("Số điện thoại đã tồn tại", "PHONE_EXISTS");
         }
         if (!string.IsNullOrWhiteSpace(req.Email) && await _users.EmailExistsAsync(req.Email, ct))
         {
-            throw new InvalidOperationException("Email đã tồn tại");
+            throw new Backend.Domain.Exceptions.BusinessException("Email đã tồn tại", "EMAIL_EXISTS");
         }
 
 
@@ -70,23 +70,25 @@ public class AuthService
         await _users.SaveChangesAsync(ct);
 
         // OTP (6 digits) 
-        var code = Random.Shared.Next(100000, 999999).ToString();
-        var otp = new OtpRequest
-        {
-            Id = Guid.NewGuid(),
-            UserId = user.Id,
-            Purpose = "REGISTER",
-            CodeHash = _hasher.HashPassword(code),
-            ExpiredAt = DateTimeOffset.UtcNow.AddMinutes(5),
-            AttemptCount = 0,
-        };
+        // var code = Random.Shared.Next(100000, 999999).ToString();
+        // var otp = new OtpRequest
+        // {
+        //     Id = Guid.NewGuid(),
+        //     UserId = user.Id,
+        //     Purpose = "REGISTER",
+        //     CodeHash = _hasher.HashPassword(code),
+        //     ExpiredAt = DateTimeOffset.UtcNow.AddMinutes(5),
+        //     AttemptCount = 0,
+        // };
 
-        await _otps.AddAsync(otp, ct);
+        // await _otps.AddAsync(otp, ct);
+
+        await CreateAndStoreOtpAsync(user, "REGISTER", ct);
 
         await _users.SaveChangesAsync(ct);
         await _otps.SaveChangesAsync(ct);
 
-        Console.WriteLine($"[DEV OTP] REGISTER for {req.Phone ?? req.Email}: {code}");
+        // Console.WriteLine($"[DEV OTP] REGISTER for {req.Phone ?? req.Email}: {code}");
 
     }
 
@@ -130,17 +132,29 @@ public class AuthService
     }
 
     //Login
-    public async Task<AuthResponse> LoginAsync(LoginRequest req, CancellationToken ct)
+    public async Task<LoginResponse> LoginAsync(LoginRequest req, CancellationToken ct)
     {
         var key = Normalize(req.PhoneOrEmail);
-        var user = await _users.FindByPhoneOrEmailAsync(key, ct)
-            ?? throw new InvalidOperationException("Sai tài khoản hoặc mật khẩu.");
+        var user = await _users.FindByPhoneOrEmailAsync(key, ct);
+        if (user == null)
+        {
+            return LoginResponse.CreateFailure("Sai tài khoản hoặc mật khẩu.", "BUSINESS_ERROR");
+        }
 
-        if (!user.IsActive) throw new InvalidOperationException("Tài khoản đã bị khóa.");
-        if (!user.IsVerified) throw new InvalidOperationException("Tài khoản chưa xác thực OTP.");
+        if (!user.IsActive)
+        {
+            return LoginResponse.CreateFailure("Tài khoản đã bị khóa.", "BUSINESS_ERROR");
+        }
+
+        if (!user.IsVerified)
+        {
+            return LoginResponse.CreateFailure("Tài khoản chưa xác thực", "EMAIL_NOT_VERIFIED", new { email = user.Email });
+        }
 
         if (!_hasher.Verify(req.Password, user.PasswordHash))
-            throw new InvalidOperationException("Sai tài khoản hoặc mật khẩu.");
+        {
+            return LoginResponse.CreateFailure("Sai tài khoản hoặc mật khẩu.", "BUSINESS_ERROR");
+        }
 
         var roles = await _users.GetUserRolesAsync(user.Id, ct);
         var (token, expiresAt) = _jwt.CreateAccessToken(user, roles);
@@ -148,7 +162,8 @@ public class AuthService
         user.LastLoginAt = DateTimeOffset.UtcNow;
         await _users.SaveChangesAsync(ct);
 
-        return new AuthResponse(token, expiresAt, user.Id.ToString(), roles);
+        var authResponse = new AuthResponse(token, expiresAt, user.Id.ToString(), roles);
+        return LoginResponse.CreateSuccess(authResponse);
     }
 
 

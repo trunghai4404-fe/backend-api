@@ -1,3 +1,4 @@
+using Backend.Application.DTOs.Common;
 using Backend.Application.Interfaces;
 using Microsoft.AspNetCore.Mvc;
 
@@ -40,6 +41,6 @@ public class PaymentsController : ControllerBase
         // Wait, VNPay actually redirects the USER to the vnp_ReturnUrl you generated.
         // It does not hit "vnpay-return" unless you configured it so.
         // If vnp_ReturnUrl points to frontend directly, you don't even need this endpoint.
-        return Ok(new { message = "Giao dịch hoàn tất. Vui lòng quay lại ứng dụng." });
+        return Ok(ApiResponse.Ok("Giao dịch hoàn tất. Vui lòng quay lại ứng dụng."));
     }
 }

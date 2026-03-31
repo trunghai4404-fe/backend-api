@@ -6,5 +6,6 @@ public enum ChargerStatus
     OCCUPIED = 1,
     OFFLINE = 2,
     FAULT = 3,
-    MAINTENANCE = 4
+    MAINTENANCE = 4,
+    RESERVED = 5    // Đang được đặt chỗ trước (Smart Booking)
 }

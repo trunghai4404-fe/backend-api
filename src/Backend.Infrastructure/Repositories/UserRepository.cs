@@ -15,6 +15,7 @@ public class UserRepository : IUserRepository
     public Task<User?> FindByIdAsync(Guid id, CancellationToken ct) =>
         _db.Users
             .Include(x => x.Roles)
+            .Include(x => x.VehicleModel)
             .FirstOrDefaultAsync(x => x.Id == id, ct);
 
     public Task<User?> FindByPhoneOrEmailAsync(string phoneOrEmail, CancellationToken ct)

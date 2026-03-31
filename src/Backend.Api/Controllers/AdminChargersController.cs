@@ -1,5 +1,5 @@
-using System.Reflection.Metadata.Ecma335;
 using Backend.Application.DTOs.Chargers;
+using Backend.Application.DTOs.Common;
 using Backend.Application.Interfaces;
 using Backend.Application.Services;
 using Backend.Domain.Enums;
@@ -32,7 +32,7 @@ public class AdminChargersController : ControllerBase
     )
     {
         var res = await _chargers.ListAsync(search, status, page, pageSize, ct);
-        return Ok(new { success = true, data = res });
+        return Ok(ApiResponse.Ok(res));
     }
 
     /// <summary>
@@ -43,7 +43,7 @@ public class AdminChargersController : ControllerBase
     public async Task<IActionResult> Monitoring(CancellationToken ct)
     {
         var res = await _chargers.GetMonitoringAsync(ct);
-        return Ok(new { success = true, data = res });
+        return Ok(ApiResponse.Ok(res));
     }
 
     [HttpGet("{id:guid}")]
@@ -52,23 +52,15 @@ public class AdminChargersController : ControllerBase
         var res = await _chargers.GetByIdAsync(id, ct);
 
         if (res == null)
-            return NotFound(new
-            {
-                success = false,
-                message = "Thiết bị không tồn tại"
-            });
-        return Ok(new { success = true, data = res });
+            return NotFound(ApiResponse.Fail("Thiết bị không tồn tại", "NOT_FOUND"));
+        return Ok(ApiResponse.Ok(res));
     }
 
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateChargerRequest req, CancellationToken ct)
     {
         var res = await _chargers.CreateAsync(req, ct);
-        return Ok(new
-        {
-            success = true,
-            data = res
-        });
+        return Ok(ApiResponse.Ok(res));
     }
 
     [HttpPut("{id:guid}")]
@@ -87,22 +79,14 @@ public class AdminChargersController : ControllerBase
     public async Task<IActionResult> UpdateStatus(Guid id, [FromBody] UpdateChargerStatusRequest req, CancellationToken ct)
     {
         await _chargers.UpdateStatusAsync(id, req, ct);
-        return Ok(new
-        {
-            success = true,
-            message = "Cập nhật trạng thái thành công."
-        });
+        return Ok(ApiResponse.Ok("Cập nhật trạng thái thành công."));
     }
 
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
     {
         await _chargers.SoftDeleteAsync(id, ct);
-        return Ok(new
-        {
-            success = true,
-            message = "Xóa thiết bị thành công."
-        });
+        return Ok(ApiResponse.Ok("Xóa thiết bị thành công."));
     }
 
     [HttpGet("{id:guid}/heartbeats")]
@@ -122,7 +106,7 @@ public class AdminChargersController : ControllerBase
             h.Id, new DateTimeOffset(h.Ts, TimeSpan.Zero),
             h.FirmwareVersion, h.IpAddress
         )).ToList();
-        return Ok(new ChargerHeartbeatListResponse(dtos, total, page, pageSize));
+        return Ok(ApiResponse.Ok(new ChargerHeartbeatListResponse(dtos, total, page, pageSize)));
     }
 
 }

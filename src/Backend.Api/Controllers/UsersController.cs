@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Backend.Application.DTOs.Users;
+using Backend.Application.DTOs.Common;
 using Backend.Application.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -25,7 +26,7 @@ public class UsersController : ControllerBase
     {
         var userId = GetUserId();
         var res = await _users.GetMeAsync(userId, ct);
-        return Ok(new { success = true, data = res });
+        return Ok(ApiResponse.Ok(res));
     }
 
     [HttpPut("me")]
@@ -34,7 +35,7 @@ public class UsersController : ControllerBase
         var userId = GetUserId();
 
         await _users.UpdateMeAsync(userId, req, ct);
-        return Ok(new { success = true, message = "Đã gửi yêu cầu cập nhật. Vui lòng xác thực OTP để hoàn tất." });
+        return Ok(ApiResponse.Ok("Đã gửi yêu cầu cập nhật. Vui lòng xác thực OTP để hoàn tất."));
     }
 
     private Guid GetUserId()
@@ -53,7 +54,7 @@ public class UsersController : ControllerBase
     {
         var userId = GetUserId();
         await _auth.VerifyEmailChangeAsync(userId, req.Code, ct);
-        return Ok(new { success = true, message = "Đổi email thành công." });
+        return Ok(ApiResponse.Ok("Đổi email thành công."));
     }
     [Authorize]
     [HttpPost("me/verify-phone-change")]
@@ -61,7 +62,7 @@ public class UsersController : ControllerBase
     {
         var userId = GetUserId();
         await _auth.VerifyPhoneChangeAsync(userId, req.Code, ct);
-        return Ok(new { success = true, message = "Đổi số điện thoại thành công." });
+        return Ok(ApiResponse.Ok("Đổi số điện thoại thành công."));
     }
 
 }

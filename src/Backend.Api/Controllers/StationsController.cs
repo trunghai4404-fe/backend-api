@@ -1,3 +1,4 @@
+using Backend.Application.DTOs.Common;
 using Backend.Application.Services;
 using Backend.Domain.Enums;
 using Microsoft.AspNetCore.Mvc;
@@ -21,7 +22,7 @@ public class StationsController : ControllerBase
         CancellationToken ct = default)
     {
         var res = await _stations.ListAsync(search, status, page, pageSize, ct);
-        return Ok(new { success = true, data = res });
+        return Ok(ApiResponse.Ok(res));
     }
 
     /// <summary>
@@ -40,16 +41,16 @@ public class StationsController : ControllerBase
         CancellationToken ct = default)
     {
         if (lat is null || lng is null)
-            return BadRequest(new { success = false, message = "lat và lng là bắt buộc." });
+            return BadRequest(ApiResponse.Fail("lat và lng là bắt buộc.", "INVALID_REQUEST"));
 
         var res = await _stations.GetNearbyAsync(lat.Value, lng.Value, radiusKm, limit, ct);
-        return Ok(new { success = true, data = res });
+        return Ok(ApiResponse.Ok(res));
     }
 
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> Get(Guid id, CancellationToken ct)
     {
         var res = await _stations.GetByIdAsync(id, ct);
-        return Ok(new { success = true, data = res });
+        return Ok(ApiResponse.Ok(res));
     }
 }

@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Backend.Application.DTOs.Common;
 using Backend.Application.DTOs.Wallets;
 using Backend.Application.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -22,14 +23,14 @@ public class WalletsController : ControllerBase
     public async Task<IActionResult> GetMyWallet(CancellationToken ct)
     {
         var res = await _wallets.GetMyWalletAsync(GetUserId(), ct);
-        return Ok(new { success = true, data = res });
+        return Ok(ApiResponse.Ok(res));
     }
 
     [HttpGet("me/transactions")]
     public async Task<IActionResult> GetMyTransactions([FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default)
     {
         var res = await _wallets.GetMyTransactionsAsync(GetUserId(), page, pageSize, ct);
-        return Ok(new { success = true, data = res });
+        return Ok(ApiResponse.Ok(res));
     }
 
     [HttpPost("me/topup")]
@@ -38,11 +39,11 @@ public class WalletsController : ControllerBase
         try
         {
             var res = await _wallets.TopupAsync(GetUserId(), req, ct);
-            return Ok(new { success = true, data = res, message = "Nạp tiền thành công" });
+            return Ok(ApiResponse.Ok(res, "Nạp tiền thành công"));
         }
         catch (ArgumentException ex)
         {
-            return BadRequest(new { success = false, message = ex.Message });
+            return BadRequest(ApiResponse.Fail(ex.Message, "INVALID_REQUEST"));
         }
     }
 
@@ -53,11 +54,11 @@ public class WalletsController : ControllerBase
         {
             string ipAddress = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
             var res = await _wallets.TopupVnpayAsync(GetUserId(), req, ipAddress, ct);
-            return Ok(new { success = true, data = res });
+            return Ok(ApiResponse.Ok(res));
         }
         catch (ArgumentException ex)
         {
-            return BadRequest(new { success = false, message = ex.Message });
+            return BadRequest(ApiResponse.Fail(ex.Message, "INVALID_REQUEST"));
         }
     }
 

@@ -26,17 +26,22 @@ public class ExceptionMiddleware
     {
         context.Response.ContentType = "application/json";
 
-        // Trả về lỗi 400 nếu là lỗi nghiệp vụ (InvalidOperation), ngược lại là 500
-        context.Response.StatusCode = exception is InvalidOperationException
+        // Trả về lỗi 400 nếu là lỗi nghiệp vụ (InvalidOperation/BusinessException), ngược lại là 500
+        context.Response.StatusCode = (exception is InvalidOperationException || exception is Backend.Domain.Exceptions.BusinessException)
             ? StatusCodes.Status400BadRequest
             : StatusCodes.Status500InternalServerError;
 
-        var response = new
+        var errorCode = "INTERNAL_SERVER_ERROR";
+        if (exception is Backend.Domain.Exceptions.BusinessException bizEx)
         {
-            StatusCode = context.Response.StatusCode,
-            Message = exception.Message,
-            Detail = "BusinessLogicError"
-        };
+            errorCode = bizEx.ErrorCode;
+        }
+        else if (exception is InvalidOperationException)
+        {
+            errorCode = "BUSINESS_ERROR";
+        }
+
+        var response = Backend.Application.DTOs.Common.ApiResponse.Fail(exception.Message, errorCode);
 
         return context.Response.WriteAsJsonAsync(response);
     }

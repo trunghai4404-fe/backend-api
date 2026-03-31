@@ -12,19 +12,22 @@ public class ChargingSessionService
     private readonly IInvoiceRepository _invoices;
     private readonly ICurrentUserService _currentUsers;
     private readonly IWalletRepository _wallets;
+    private readonly IBookingRepository _bookings;
 
     public ChargingSessionService(
         IChargingSessionRepository sessions,
         IChargerRepository chargers,
         IInvoiceRepository invoices,
         ICurrentUserService currentUsers,
-        IWalletRepository wallets)
+        IWalletRepository wallets,
+        IBookingRepository bookings)
     {
         _sessions = sessions;
         _chargers = chargers;
         _invoices = invoices;
         _currentUsers = currentUsers;
         _wallets = wallets;
+        _bookings = bookings;
     }
 
     public async Task<SessionDetailResponse> CreateAsync(CreateSessionRequest req, CancellationToken ct)
@@ -35,15 +38,23 @@ public class ChargingSessionService
         var charger = await _chargers.FindByIdAsync(req.ChargerId, ct)
             ?? throw new InvalidOperationException("Charger không tồn tại.");
 
-        if (charger.Status != ChargerStatus.AVAILABLE)
+        Booking? booking = null;
+        if (charger.Status == ChargerStatus.RESERVED)
+        {
+            booking = await _bookings.GetActiveBookingForUserAndChargerAsync(userId, charger.Id, ct);
+            if (booking == null)
+                throw new InvalidOperationException("Trụ sạc đang được giữ chỗ cho người dùng khác.");
+        }
+        else if (charger.Status != ChargerStatus.AVAILABLE)
+        {
             throw new InvalidOperationException("Charger không sẵn sàng.");
+        }
 
         if (req.TargetAmount != 0 && req.TargetAmount < 100000)
             throw new InvalidOperationException("Số tiền thiết lập cho lượt sạc tối thiểu là 100.000 VND");
 
         var wallet = await _wallets.GetOrCreateByUserIdAsync(userId, ct);
 
-        // check wallet balance for target amount
         if (req.TargetAmount.HasValue && req.TargetAmount.Value != 0 && wallet.Balance < req.TargetAmount.Value)
             throw new InvalidOperationException("Số dư ví không đủ để bắt đầu lượt sạc với số tiền yêu cầu.");
 
@@ -56,6 +67,9 @@ public class ChargingSessionService
             TargetAmount = req.TargetAmount,
             Currency = "VND"
         };
+
+        if (booking != null && booking.Status == BookingStatus.Pending)
+            booking.Status = BookingStatus.Active;
 
         await _sessions.AddAsync(session, ct);
         await _sessions.SaveChangesAsync(ct);
@@ -87,8 +101,8 @@ public class ChargingSessionService
             x.UpdatedAt
         )).ToList();
         return new PagedResult<SessionListItem>(page, pageSize, total, items);
-
     }
+
     public async Task<SessionDetailResponse?> GetByIdAsync(Guid id, CancellationToken ct)
     {
         var s = await _sessions.FindByIdAsync(id, ct);
@@ -97,6 +111,7 @@ public class ChargingSessionService
         var inv = await _invoices.FindBySessionIdAsync(id, ct);
         return ToDetail(s, inv?.Id);
     }
+
     private static SessionDetailResponse ToDetail(ChargingSession s, Guid? invoiceId)
         => new(
             s.Id, s.UserId, s.ChargerId, s.State,

@@ -27,7 +27,9 @@ public class UserService
             user.FullName,
             user.IsVerified,
             user.IsActive,
-            roles
+            roles,
+            user.VehicleModelId,
+            user.VehicleModel is not null ? $"{user.VehicleModel.Brand} {user.VehicleModel.ModelName}" : null
         );
     }
 

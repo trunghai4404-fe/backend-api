@@ -1,3 +1,4 @@
+using Backend.Application.DTOs.Common;
 using Backend.Application.Services;
 using Microsoft.AspNetCore.Mvc;
 
@@ -21,12 +22,8 @@ public class ChargersController : ControllerBase
 
         if (res == null)
         {
-            return NotFound(new
-            {
-                success = false,
-                message = "Thiết bị không tồn tại."
-            });
+            return NotFound(ApiResponse.Fail("Thiết bị không tồn tại.", "NOT_FOUND"));
         }
-        return Ok(new { success = true, data = res });
+        return Ok(ApiResponse.Ok(res));
     }
 }

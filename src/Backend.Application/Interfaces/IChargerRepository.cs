@@ -36,4 +36,10 @@ public interface IChargerRepository
     /// Lấy tất cả charger kèm active session và telemetry mới nhất để hiển thị màn hình giám sát real-time.
     /// </summary>
     Task<IReadOnlyList<ChargerMonitoringSnapshot>> GetMonitoringSnapshotAsync(CancellationToken ct);
+
+    /// <summary>
+    /// Lấy tất cả charger (AVAILABLE) kèm thông tin Station (bao gồm tọa độ Lat/Lng).
+    /// Dùng để tính trạm gần nhất trên tuyến đường phía Application layer.
+    /// </summary>
+    Task<IReadOnlyList<Charger>> GetAllAvailableWithStationAsync(CancellationToken ct);
 }

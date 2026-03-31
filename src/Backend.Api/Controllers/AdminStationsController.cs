@@ -1,4 +1,4 @@
-using System.Reflection.Metadata.Ecma335;
+using Backend.Application.DTOs.Common;
 using Backend.Application.DTOs.Stations;
 using Backend.Application.Services;
 using Backend.Domain.Enums;
@@ -25,7 +25,7 @@ public class AdminStationsController : ControllerBase
         CancellationToken ct = default)
     {
         var res = await _stations.ListAsync(search, status, page, pageSize, ct);
-        return Ok(new { success = true, data = res });
+        return Ok(ApiResponse.Ok(res));
     }
 
     [HttpGet("{id:guid}")]
@@ -33,40 +33,36 @@ public class AdminStationsController : ControllerBase
     {
         var res = await _stations.GetByIdAsync(id, ct);
         if (res == null)
-            return NotFound(new
-            {
-                success = false,
-                message = "Trạm sạc không tồn tại."
-            });
-        return Ok(new { success = true, data = res });
+            return NotFound(ApiResponse.Fail("Trạm sạc không tồn tại.", "NOT_FOUND"));
+        return Ok(ApiResponse.Ok(res));
     }
 
     [HttpPost]
     public async Task<IActionResult> Create(CreateStationRequest req, CancellationToken ct)
     {
         var res = await _stations.CreateAsync(req, ct);
-        return Ok(new { success = true, data = res });
+        return Ok(ApiResponse.Ok(res));
     }
 
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> Update(Guid id, UpdateStationRequest req, CancellationToken ct)
     {
         var res = await _stations.UpdateAsync(id, req, ct);
-        return Ok(new { success = true, data = res });
+        return Ok(ApiResponse.Ok(res));
     }
 
     [HttpPut("{id:guid}/status")]
     public async Task<IActionResult> UpdateStatus(Guid id, UpdateStationStatusRequest req, CancellationToken ct)
     {
         await _stations.UpdateStatusAsync(id, req, ct);
-        return Ok(new { success = true, message = "Cap nhat trang thai station thanh cong." });
+        return Ok(ApiResponse.Ok("Cap nhat trang thai station thanh cong."));
     }
 
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
     {
         await _stations.SoftDeleteAsync(id, ct);
-        return Ok(new { success = true, message = "Xoa mem station thanh cong." });
+        return Ok(ApiResponse.Ok("Xoa mem station thanh cong."));
     }
 }
 

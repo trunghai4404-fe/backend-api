@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Backend.Application.DTOs.Common;
 using Backend.Application.Services;
 using Backend.Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
@@ -29,22 +30,22 @@ public class InvoicesController : ControllerBase
     {
         var userId = GetUserId();
         var res = await _invoices.SearchInvoicesAsync(userId, status, from, to, page, pageSize, ct);
-        return Ok(new { success = true, data = res });
+        return Ok(ApiResponse.Ok(res));
     }
 
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> Get(Guid id, CancellationToken ct)
     {
         var res = await _invoices.GetInvoiceByIdAsync(id, ct);
-        if (res == null) return NotFound(new { success = false, message = "Invoice không tồn tại." });
+        if (res == null) return NotFound(ApiResponse.Fail("Invoice không tồn tại.", "NOT_FOUND"));
 
         var userId = GetUserId();
         if (res.UserId != userId)
         {
-            return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "Bạn không có quyền truy cập hóa đơn này." });
+            return StatusCode(StatusCodes.Status403Forbidden, ApiResponse.Fail("Bạn không có quyền truy cập hóa đơn này.", "FORBIDDEN"));
         }
 
-        return Ok(new { success = true, data = res });
+        return Ok(ApiResponse.Ok(res));
     }
 
     [HttpPost("{id:guid}/pay")]
@@ -54,15 +55,15 @@ public class InvoicesController : ControllerBase
         {
             var userId = GetUserId();
             var res = await _invoices.PayInvoiceAsync(userId, id, ct);
-            return Ok(new { success = true, data = res, message = "Thanh toán hóa đơn thành công" });
+            return Ok(ApiResponse.Ok(res, "Thanh toán hóa đơn thành công"));
         }
         catch (InvalidOperationException ex)
         {
-            return BadRequest(new { success = false, message = ex.Message });
+            return BadRequest(ApiResponse.Fail(ex.Message, "PAYMENT_ERROR"));
         }
         catch (UnauthorizedAccessException ex)
         {
-            return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = ex.Message });
+            return StatusCode(StatusCodes.Status403Forbidden, ApiResponse.Fail(ex.Message, "FORBIDDEN"));
         }
     }
 
@@ -74,15 +75,15 @@ public class InvoicesController : ControllerBase
             var userId = GetUserId();
             string ipAddress = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
             var res = await _invoices.PayInvoiceVnPayAsync(userId, id, ipAddress, ct);
-            return Ok(new { success = true, data = res });
+            return Ok(ApiResponse.Ok(res));
         }
         catch (InvalidOperationException ex)
         {
-            return BadRequest(new { success = false, message = ex.Message });
+            return BadRequest(ApiResponse.Fail(ex.Message, "VNPAY_ERROR"));
         }
         catch (UnauthorizedAccessException ex)
         {
-            return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = ex.Message });
+            return StatusCode(StatusCodes.Status403Forbidden, ApiResponse.Fail(ex.Message, "FORBIDDEN"));
         }
     }
 

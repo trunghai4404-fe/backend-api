@@ -25,6 +25,8 @@ public class AppDbContext : DbContext
     public DbSet<Wallet> Wallets => Set<Wallet>();
     public DbSet<WalletTransaction> WalletTransactions => Set<WalletTransaction>();
     public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
+    public DbSet<Booking> Bookings => Set<Booking>();
+    public DbSet<VehicleModel> VehicleModels => Set<VehicleModel>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -39,6 +41,8 @@ public class AppDbContext : DbContext
         modelBuilder.ApplyConfiguration(new InvoiceConfig());
         modelBuilder.ApplyConfiguration(new ChargerCommandConfig());
         modelBuilder.ApplyConfiguration(new ChargingTelemetryConfig());
+        modelBuilder.ApplyConfiguration(new BookingConfig());
+        modelBuilder.ApplyConfiguration(new VehicleModelConfig());
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
     }
 

@@ -85,10 +85,10 @@ public class ChargerRepository : IChargerRepository
     }
 
     public Task<Charger?> FindByIdAsync(Guid id, CancellationToken ct) =>
-        _db.Chargers.FirstOrDefaultAsync(x => x.Id == id, ct);
+        _db.Chargers.Include(c => c.Station).FirstOrDefaultAsync(x => x.Id == id, ct);
 
     public Task<Charger?> FindByCodeAsync(string chargerCode, CancellationToken ct) =>
-        _db.Chargers.FirstOrDefaultAsync(x => x.ChargerCode == chargerCode, ct);
+        _db.Chargers.Include(c => c.Station).FirstOrDefaultAsync(x => x.ChargerCode == chargerCode, ct);
 
     public async Task<bool> ExistsByCodeAsync(string chargerCode, CancellationToken ct)
     {
@@ -104,6 +104,15 @@ public class ChargerRepository : IChargerRepository
 
     public Task SaveChangesAsync(CancellationToken ct) =>
         _db.SaveChangesAsync(ct);
+
+    public async Task<IReadOnlyList<Charger>> GetAllAvailableWithStationAsync(CancellationToken ct) =>
+        await _db.Chargers
+            .Include(c => c.Station)
+            .Where(c => c.Status == ChargerStatus.AVAILABLE
+                     && c.Station.Lat.HasValue
+                     && c.Station.Lng.HasValue)
+            .AsNoTracking()
+            .ToListAsync(ct);
 
     public async Task<IReadOnlyList<ChargerMonitoringSnapshot>> GetMonitoringSnapshotAsync(CancellationToken ct)
     {
