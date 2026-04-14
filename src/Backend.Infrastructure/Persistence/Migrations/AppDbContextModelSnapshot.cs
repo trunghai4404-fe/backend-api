@@ -642,7 +642,10 @@ namespace Backend.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("stations", (string)null);
+                    b.ToTable("stations", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_stations_status_valid", "status IN ('ACTIVE', 'INACTIVE')");
+                        });
                 });
 
             modelBuilder.Entity("Backend.Domain.Entities.User", b =>

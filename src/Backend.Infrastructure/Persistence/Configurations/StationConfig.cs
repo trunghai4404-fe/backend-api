@@ -9,7 +9,7 @@ public class StationConfig : IEntityTypeConfiguration<Station>
 {
     public void Configure(EntityTypeBuilder<Station> b)
     {
-        b.ToTable("stations");
+        b.ToTable("stations", t => t.HasCheckConstraint("ck_stations_status_valid", "status IN ('ACTIVE', 'INACTIVE')"));
         b.HasKey(x => x.Id);
 
         b.Property(x => x.Id).HasColumnName("id");
