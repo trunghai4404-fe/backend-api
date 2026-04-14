@@ -15,6 +15,7 @@ public class StationRepository : IStationRepository
     public async Task<(IReadOnlyList<Station> stations, long total)> SearchAsync(
         string? search,
         StationStatus? status,
+        bool onlyAvailable,
         int page,
         int pageSize,
         CancellationToken ct)
@@ -38,19 +39,27 @@ public class StationRepository : IStationRepository
             q = q.Where(x => x.Status == status.Value);
         }
 
+        if (onlyAvailable)
+        {
+            q = q.Where(x => x.Chargers.Any(c => c.Status == ChargerStatus.AVAILABLE));
+        }
+
         var total = await q.LongCountAsync(ct);
 
         var stations = await q
-            .OrderByDescending(x => x.CreatedAt)
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
-            .ToListAsync(ct);
+           .Include(x => x.Chargers)
+           .OrderByDescending(x => x.CreatedAt)
+           .Skip((page - 1) * pageSize)
+           .Take(pageSize)
+           .ToListAsync(ct);
 
         return (stations, total);
     }
 
     public Task<Station?> FindByIdAsync(Guid id, CancellationToken ct) =>
-        _db.Stations.FirstOrDefaultAsync(x => x.Id == id, ct);
+        _db.Stations
+            .Include(x => x.Chargers)
+            .FirstOrDefaultAsync(x => x.Id == id, ct);
 
     public async Task<bool> ExistsByIdAsync(Guid id, CancellationToken ct)
     {
@@ -68,6 +77,7 @@ public class StationRepository : IStationRepository
     {
         return await _db.Stations
             .AsNoTracking()
+            .Include(x => x.Chargers)
             .Where(s => s.Status == StationStatus.ACTIVE
                      && s.Lat != null
                      && s.Lng != null)

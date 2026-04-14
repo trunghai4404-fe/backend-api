@@ -17,11 +17,12 @@ public class StationsController : ControllerBase
     public async Task<IActionResult> List(
         [FromQuery] string? search,
         [FromQuery] StationStatus? status,
+        [FromQuery] bool onlyAvailable = false,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20,
         CancellationToken ct = default)
     {
-        var res = await _stations.ListAsync(search, status, page, pageSize, ct);
+        var res = await _stations.ListAsync(search, status, onlyAvailable, page, pageSize, ct);
         return Ok(ApiResponse.Ok(res));
     }
 
@@ -38,12 +39,13 @@ public class StationsController : ControllerBase
         [FromQuery] double? lng,
         [FromQuery] double radiusKm = 10,
         [FromQuery] int limit = 20,
+        [FromQuery] bool onlyAvailable = false,
         CancellationToken ct = default)
     {
         if (lat is null || lng is null)
             return BadRequest(ApiResponse.Fail("lat và lng là bắt buộc.", "INVALID_REQUEST"));
 
-        var res = await _stations.GetNearbyAsync(lat.Value, lng.Value, radiusKm, limit, ct);
+        var res = await _stations.GetNearbyAsync(lat.Value, lng.Value, radiusKm, limit, onlyAvailable, ct);
         return Ok(ApiResponse.Ok(res));
     }
 

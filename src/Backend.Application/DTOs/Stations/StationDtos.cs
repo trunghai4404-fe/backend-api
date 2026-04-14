@@ -9,6 +9,8 @@ public record StationListItem(
     decimal? Lat,
     decimal? Lng,
     StationStatus Status,
+    int TotalChargers,
+    int AvailableChargers,
     DateTimeOffset CreatedAt,
     DateTimeOffset? UpdatedAt
 );
@@ -20,6 +22,8 @@ public record StationDetailResponse(
     decimal? Lat,
     decimal? Lng,
     StationStatus Status,
+    int TotalChargers,
+    int AvailableChargers,
     DateTimeOffset CreatedAt,
     DateTimeOffset? UpdatedAt
 );
@@ -53,6 +57,8 @@ public record NearbyStationItem(
     decimal Lat,
     decimal Lng,
     StationStatus Status,
+    int TotalChargers,
+    int AvailableChargers,
     double DistanceKm,
     DateTimeOffset CreatedAt,
     DateTimeOffset? UpdatedAt

@@ -20,11 +20,12 @@ public class AdminStationsController : ControllerBase
     public async Task<IActionResult> List(
         [FromQuery] string? search,
         [FromQuery] StationStatus? status,
+        [FromQuery] bool onlyAvailable = false,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20,
         CancellationToken ct = default)
     {
-        var res = await _stations.ListAsync(search, status, page, pageSize, ct);
+        var res = await _stations.ListAsync(search, status, onlyAvailable, page, pageSize, ct);
         return Ok(ApiResponse.Ok(res));
     }
 

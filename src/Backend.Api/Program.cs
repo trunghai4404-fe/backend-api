@@ -18,17 +18,25 @@ using MQTTnet.Extensions.ManagedClient;
 using Backend.Infrastructure.Realtime.Hubs;
 using Backend.Infrastructure.Realtime;
 using Backend.Infrastructure.BackgroundJobs;
+using System.Text.Json.Serialization;
+using Backend.Api.Swagger;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.Configure<MqttOptions>(builder.Configuration.GetSection("Mqtt"));
 
 builder.Services.AddSignalR();
-builder.Services.AddControllers();
+builder.Services.AddControllers()
+    .AddJsonOptions(options =>
+    {
+        options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
+    });
 
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
 {
+    c.SchemaFilter<StringEnumSchemaFilter>();
+
     c.AddSecurityDefinition("Bearer", new Microsoft.OpenApi.Models.OpenApiSecurityScheme
     {
         Name = "Authorization",

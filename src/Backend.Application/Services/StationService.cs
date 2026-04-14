@@ -14,11 +14,12 @@ public class StationService
     public async Task<PagedResult<StationListItem>> ListAsync(
         string? search,
         StationStatus? status,
+        bool onlyAvailable,
         int page,
         int pageSize,
         CancellationToken ct)
     {
-        var (stations, total) = await _stations.SearchAsync(search, status, page, pageSize, ct);
+        var (stations, total) = await _stations.SearchAsync(search, status, onlyAvailable, page, pageSize, ct);
 
         var items = stations.Select(MapList).ToList();
 
@@ -108,6 +109,8 @@ public class StationService
             x.Lat,
             x.Lng,
             x.Status,
+            x.Chargers.Count,
+            x.Chargers.Count(c => c.Status == ChargerStatus.AVAILABLE),
             x.CreatedAt,
             x.UpdatedAt
         );
@@ -120,6 +123,8 @@ public class StationService
             x.Lat,
             x.Lng,
             x.Status,
+            x.Chargers.Count,
+            x.Chargers.Count(c => c.Status == ChargerStatus.AVAILABLE),
             x.CreatedAt,
             x.UpdatedAt
         );
@@ -153,6 +158,7 @@ public class StationService
         double lng,
         double radiusKm = 10,
         int limit = 20,
+        bool onlyAvailable = false,
         CancellationToken ct = default)
     {
         // --- Validation ---
@@ -168,13 +174,20 @@ public class StationService
         // --- Query + Haversine phía application ---
         var stations = await _stations.FindAllWithCoordinatesAsync(ct);
 
-        var result = stations
+        var query = stations
             .Select(s =>
             {
                 var dist = HaversineKm(lat, lng, (double)s.Lat!, (double)s.Lng!);
                 return (station: s, distKm: dist);
             })
-            .Where(x => x.distKm <= radiusKm)
+            .Where(x => x.distKm <= radiusKm);
+
+        if (onlyAvailable)
+        {
+            query = query.Where(x => x.station.Chargers.Any(c => c.Status == ChargerStatus.AVAILABLE));
+        }
+
+        var result = query
             .OrderBy(x => x.distKm)
             .Take(limit)
             .Select(x => new NearbyStationItem(
@@ -184,6 +197,8 @@ public class StationService
                 Lat: x.station.Lat!.Value,
                 Lng: x.station.Lng!.Value,
                 Status: x.station.Status,
+                TotalChargers: x.station.Chargers.Count,
+                AvailableChargers: x.station.Chargers.Count(c => c.Status == ChargerStatus.AVAILABLE),
                 DistanceKm: Math.Round(x.distKm, 3),
                 CreatedAt: x.station.CreatedAt,
                 UpdatedAt: x.station.UpdatedAt

@@ -8,6 +8,7 @@ public interface IStationRepository
     Task<(IReadOnlyList<Station> stations, long total)> SearchAsync(
         string? search,
         StationStatus? status,
+        bool onlyAvailable,
         int page,
         int pageSize,
         CancellationToken ct
