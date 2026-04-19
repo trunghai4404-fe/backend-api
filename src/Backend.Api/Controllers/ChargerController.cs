@@ -26,4 +26,16 @@ public class ChargersController : ControllerBase
         }
         return Ok(ApiResponse.Ok(res));
     }
+
+    [HttpGet("stations/{stationId:guid}")]
+    public async Task<IActionResult> ListByStation(
+        Guid stationId, 
+        [FromQuery] Backend.Domain.Enums.ChargerStatus? status, 
+        [FromQuery] int page = 1, 
+        [FromQuery] int pageSize = 20, 
+        CancellationToken ct = default)
+    {
+        var res = await _chargers.ListByStationAsync(stationId, status, page, pageSize, ct);
+        return Ok(ApiResponse.Ok(res));
+    }
 }

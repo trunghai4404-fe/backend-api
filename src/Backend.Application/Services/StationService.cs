@@ -153,11 +153,12 @@ public class StationService
     /// <param name="lng">Kinh độ điểm tham chiếu (-180 đến 180)</param>
     /// <param name="radiusKm">Bán kính tìm kiếm tính bằng km (1–200, mặc định 10)</param>
     /// <param name="limit">Số lượng kết quả tối đa (1–50, mặc định 20)</param>
-    public async Task<IReadOnlyList<NearbyStationItem>> GetNearbyAsync(
+    public async Task<PagedResult<NearbyStationItem>> GetNearbyAsync(
         double lat,
         double lng,
         double radiusKm = 10,
-        int limit = 20,
+        int page = 1,
+        int pageSize = 20,
         bool onlyAvailable = false,
         CancellationToken ct = default)
     {
@@ -168,8 +169,10 @@ public class StationService
             throw new InvalidOperationException("lng phải nằm trong khoảng [-180, 180].");
         if (radiusKm <= 0 || radiusKm > 200)
             throw new InvalidOperationException("radiusKm phải nằm trong khoảng (0, 200].");
-        if (limit <= 0) limit = 20;
-        if (limit > 50) limit = 50;
+        
+        page = page <= 0 ? 1 : page;
+        pageSize = pageSize <= 0 ? 20 : pageSize;
+        if (pageSize > 100) pageSize = 100;
 
         // --- Query + Haversine phía application ---
         var stations = await _stations.FindAllWithCoordinatesAsync(ct);
@@ -187,9 +190,12 @@ public class StationService
             query = query.Where(x => x.station.Chargers.Any(c => c.Status == ChargerStatus.AVAILABLE));
         }
 
+        var total = query.Count();
+
         var result = query
             .OrderBy(x => x.distKm)
-            .Take(limit)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
             .Select(x => new NearbyStationItem(
                 Id: x.station.Id,
                 Name: x.station.Name,
@@ -205,7 +211,7 @@ public class StationService
             ))
             .ToList();
 
-        return result;
+        return new PagedResult<NearbyStationItem>(page, pageSize, total, result);
     }
 
     /// <summary>
