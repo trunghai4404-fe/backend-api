@@ -151,6 +151,14 @@ public class VnPayService : IVnPayService
                     {
                         // Update session state logic here if needed.
                     }
+
+                    // Send push
+                    _ = _notifications.SendPushNotificationAsync(
+                        transaction.UserId, 
+                        "Thanh toán hóa đơn thành công", 
+                        $"Bạn đã thanh toán thành công {transaction.Amount:N0} VND cho hóa đơn sạc điện qua VNPAY.", 
+                        Backend.Domain.Enums.NotificationType.PAYMENT, 
+                        null);
                 }
             }
         }
