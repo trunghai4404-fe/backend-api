@@ -36,6 +36,13 @@ public class WalletService
         return new PagedResult<WalletTransactionResponse>(page, pageSize, total, mappedItems);
     }
 
+    public async Task<PagedResult<RichTransactionResponse>> GetMyTransactionsRichAsync(Guid userId, int page, int pageSize, CancellationToken ct)
+    {
+        var wallet = await _walletRepo.GetOrCreateByUserIdAsync(userId, ct);
+        var (items, total) = await _walletRepo.GetTransactionsRichAsync(wallet.Id, page, pageSize, ct);
+        return new PagedResult<RichTransactionResponse>(page, pageSize, total, items);
+    }
+
     // Mock Topup Flow for Phase 1 MVP
     public async Task<WalletTransactionResponse> TopupAsync(Guid userId, TopupRequest req, CancellationToken ct)
     {

@@ -29,7 +29,7 @@ public class WalletsController : ControllerBase
     [HttpGet("me/transactions")]
     public async Task<IActionResult> GetMyTransactions([FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default)
     {
-        var res = await _wallets.GetMyTransactionsAsync(GetUserId(), page, pageSize, ct);
+        var res = await _wallets.GetMyTransactionsRichAsync(GetUserId(), page, pageSize, ct);
         return Ok(ApiResponse.Ok(res));
     }
 

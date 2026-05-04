@@ -107,7 +107,10 @@ public class TelemetryHandler : ITelemetryHandler
             session.State.ToString(),
             session.EnergyKwh,
             session.Cost,
-            session.LastEnergyWhTotal,
+            msg.EnergyWhTotal,
+            msg.Voltage,
+            msg.Current,
+            msg.PowerW,
             ct);
     }
 }

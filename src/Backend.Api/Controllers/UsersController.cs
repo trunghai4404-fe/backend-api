@@ -1,7 +1,9 @@
 using System.Security.Claims;
 using Backend.Application.DTOs.Users;
 using Backend.Application.DTOs.Common;
+using Backend.Application.DTOs.ChargingSessions;
 using Backend.Application.Services;
+using Backend.Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Backend.Application.DTOs.Auth;
@@ -15,10 +17,13 @@ public class UsersController : ControllerBase
 {
     private readonly UserService _users;
     private readonly AuthService _auth;
-    public UsersController(UserService users, AuthService auth)
+    private readonly ChargingSessionService _sessions;
+
+    public UsersController(UserService users, AuthService auth, ChargingSessionService sessions)
     {
         _auth = auth;
         _users = users;
+        _sessions = sessions;
     }
 
     [HttpGet("me")]
@@ -36,6 +41,20 @@ public class UsersController : ControllerBase
 
         await _users.UpdateMeAsync(userId, req, ct);
         return Ok(ApiResponse.Ok("Đã gửi yêu cầu cập nhật. Vui lòng xác thực OTP để hoàn tất."));
+    }
+
+    [HttpGet("me/charging-sessions")]
+    public async Task<IActionResult> GetMyChargingSessions(
+        [FromQuery] SessionState? state,
+        [FromQuery] DateTime? from,
+        [FromQuery] DateTime? to,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20,
+        CancellationToken ct = default)
+    {
+        var userId = GetUserId();
+        var res = await _sessions.ListMySessionsAsync(userId, state, from, to, page, pageSize, ct);
+        return Ok(ApiResponse.Ok(res));
     }
 
     private Guid GetUserId()

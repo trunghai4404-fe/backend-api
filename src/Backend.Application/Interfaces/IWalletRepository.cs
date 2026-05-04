@@ -1,3 +1,4 @@
+using Backend.Application.DTOs.Wallets;
 using Backend.Domain.Entities;
 
 namespace Backend.Application.Interfaces;
@@ -8,5 +9,6 @@ public interface IWalletRepository
     Task<Wallet> GetOrCreateByUserIdAsync(Guid userId, CancellationToken ct);
     Task AddTransactionAsync(WalletTransaction transaction, CancellationToken ct);
     Task<(IReadOnlyList<WalletTransaction> items, long total)> GetTransactionsAsync(Guid walletId, int page, int pageSize, CancellationToken ct);
+    Task<(IReadOnlyList<RichTransactionResponse> items, long total)> GetTransactionsRichAsync(Guid walletId, int page, int pageSize, CancellationToken ct);
     Task SaveChangesAsync(CancellationToken ct);
 }

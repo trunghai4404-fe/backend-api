@@ -72,7 +72,9 @@ builder.Services.AddCors(options =>
 {
     options.AddPolicy("SignalRCors", policy =>
     {
-        policy.WithOrigins("http://localhost:3000", "http://127.0.0.1:3000") // Cổng của App/Web
+        // React Native (Expo) chạy trên device/emulator không có fixed origin
+        // nên cho phép tất cả origin trong môi trường development
+        policy.SetIsOriginAllowed(_ => true)
               .AllowAnyHeader()
               .AllowAnyMethod()
               .AllowCredentials(); // Bắt buộc cho SignalR
@@ -153,15 +155,29 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             IssuerSigningKey = new SymmetricSecurityKey(
                 Encoding.UTF8.GetBytes(builder.Configuration["Jwt:Key"]!))
         };
+
+        // SignalR (WebSocket/SSE) không gửi Authorization header,
+        // token được gửi qua query string: ?access_token=<jwt>
+        opt.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                var accessToken = context.Request.Query["access_token"];
+                var path = context.HttpContext.Request.Path;
+                if (!string.IsNullOrEmpty(accessToken) &&
+                    path.StartsWithSegments("/hubs"))
+                {
+                    context.Token = accessToken;
+                }
+                return Task.CompletedTask;
+            }
+        };
     });
 
 
 builder.Services.AddAuthorization();
 
 var app = builder.Build();
-
-
-app.MapHub<ChargingHub>("/hubs/charging");
 
 app.UseMiddleware<ExceptionMiddleware>();
 // Configure the HTTP request pipeline.
@@ -170,7 +186,13 @@ if (app.Environment.IsDevelopment())
     app.UseSwagger();
     app.UseSwaggerUI(c => c.SwaggerEndpoint("/swagger/v1/swagger.json", "Smart Charging API v1"));
 }
+
+app.UseWebSockets();
+app.UseCors("SignalRCors");
 app.UseAuthentication();
 app.UseAuthorization();
+
 app.MapControllers();
+app.MapHub<ChargingHub>("/hubs/charging");
+
 app.Run();

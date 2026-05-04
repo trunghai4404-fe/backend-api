@@ -14,18 +14,26 @@ public class RealtimeNotifier : IRealtimeNotifier
         _hubContext = hubContext;
     }
 
-    public async Task NotifyTelemetryAsync(Guid sessionId, string chargerCode, string sessionState, decimal energyKwh, decimal cost, decimal? lastWhTotal, CancellationToken ct)
+    public async Task NotifyTelemetryAsync(Guid sessionId, string chargerCode, string sessionState, decimal energyKwh, decimal cost, decimal? lastWhTotal, decimal? voltage, decimal? current, decimal? powerW, CancellationToken ct)
     {
-        await _hubContext.SendTelemetryToGroupAsync(sessionId.ToString(), new
+        var payload = new
         {
             SessionId = sessionId,
             ChargerCode = chargerCode,
             State = sessionState,
             EnergyKwh = energyKwh,
+            EnergyWhTotal = lastWhTotal,
+            Voltage = voltage,
+            Current = current,
+            PowerW = powerW,
             Cost = cost,
             Timestamp = DateTime.UtcNow
-        }, ct);
+        };
 
-        _logger.LogInformation("Realtime pushed via interface for Session {SessionId}", sessionId);
+        await _hubContext.SendTelemetryToGroupAsync(sessionId.ToString(), payload, ct);
+
+        _logger.LogInformation(
+            "Realtime pushed: Session={SessionId}, State={State}, Energy={EnergyKwh}kWh, Cost={Cost}",
+            sessionId, sessionState, energyKwh, cost);
     }
 }

@@ -103,6 +103,20 @@ public class ChargingSessionService
         return new PagedResult<SessionListItem>(page, pageSize, total, items);
     }
 
+    /// <summary>
+    /// Trả về danh sách phiên sạc thuộc về user hiện tại (End-User endpoint).
+    /// userId được enforce từ JWT — user chỉ thấy session của chính mình.
+    /// </summary>
+    public Task<PagedResult<SessionListItem>> ListMySessionsAsync(
+        Guid userId,
+        SessionState? state,
+        DateTime? from,
+        DateTime? to,
+        int page,
+        int pageSize,
+        CancellationToken ct
+    ) => ListAsync(userId, chargerId: null, state, from, to, page, pageSize, ct);
+
     public async Task<SessionDetailResponse?> GetByIdAsync(Guid id, CancellationToken ct)
     {
         var s = await _sessions.FindByIdAsync(id, ct);

@@ -2,7 +2,7 @@
 
 Tài liệu này tổng hợp lại toàn bộ API đang có (cập nhật mới nhất), chức năng của từng API và tiến độ của dự án.
 
-Ngày cập nhật: 2026-03-09.
+Ngày cập nhật: 2026-05-04.
 
 ## 1) Tổng quan tiến độ hiện tại
 
@@ -33,6 +33,7 @@ Dưới đây là tổng hợp tất cả các API đang hoạt động (đã c�
 - `PUT /api/v1/users/me`: Yêu cầu cập nhật thông tin cá nhân.
 - `POST /api/v1/users/me/verify-email-change`: Xác minh mã code OTP khi thực hiện đổi email.
 - `POST /api/v1/users/me/verify-phone-change`: Xác minh mã code OTP khi đổi số điện thoại liên lạc.
+- `GET /api/v1/users/me/charging-sessions`: Tra cứu danh sách các phiên sạc của người dùng hiện tại (có phân trang, lọc theo `state`, `from`, `to`).
 
 ### 2.3 Wallets (Ví điện tử) `[WalletsController]`
 
@@ -141,6 +142,6 @@ Dưới đây là tổng hợp tất cả các API đang hoạt động (đã c�
 - [x] Thiết bị đầu cuối (Telemetry ingest + command ack + auto invoice từ MQTT path)
 - [x] Wallets API & Payment Integration API (VNPAY IPN & Topup/Pay)
 - [x] Fix lỗ hổng bảo mật: Thêm `[Authorize]` trên `ChargingSessionsController` thành công.
-- [ ] Chưa có API riêng để app End-User tra cứu danh sách các phiên sạc của MÌNH (`/api/v1/users/me/charging-sessions`). Thay vào đó đang mix ở `GET /admin/charging-sessions`.
+- [x] Đã thêm API End-User tra cứu danh sách phiên sạc của chính mình: `GET /api/v1/users/me/charging-sessions` (phân trang, filter `state`/`from`/`to`, userId enforce từ JWT).
 - [ ] Notification + user mobile devices bind token APIs (`POST /user/devices`).
 - [ ] Thêm Role/Owner check rành mạch cho các Sessions Endpoints để user không trỏ lệnh điều khiển (`Start/Stop`) được râu ông nọ sang cằm bà kia (nếu id lộ) thông qua middleware service layer authorization.

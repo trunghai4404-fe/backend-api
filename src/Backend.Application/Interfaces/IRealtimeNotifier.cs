@@ -8,6 +8,9 @@ public interface IRealtimeNotifier
         string sessionState, 
         decimal energyKwh, 
         decimal cost, 
-        decimal? lastWhTotal, 
+        decimal? lastWhTotal,
+        decimal? voltage,
+        decimal? current,
+        decimal? powerW,
         CancellationToken ct);
 }
