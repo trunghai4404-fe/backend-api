@@ -18,12 +18,14 @@ public class UsersController : ControllerBase
     private readonly UserService _users;
     private readonly AuthService _auth;
     private readonly ChargingSessionService _sessions;
+    private readonly NotificationService _notifications;
 
-    public UsersController(UserService users, AuthService auth, ChargingSessionService sessions)
+    public UsersController(UserService users, AuthService auth, ChargingSessionService sessions, NotificationService notifications)
     {
         _auth = auth;
         _users = users;
         _sessions = sessions;
+        _notifications = notifications;
     }
 
     [HttpGet("me")]
@@ -82,6 +84,21 @@ public class UsersController : ControllerBase
         var userId = GetUserId();
         await _auth.VerifyPhoneChangeAsync(userId, req.Code, ct);
         return Ok(ApiResponse.Ok("Đổi số điện thoại thành công."));
+    }
+
+    [HttpPost("me/devices")]
+    public async Task<IActionResult> BindDevice(BindDeviceDto req, CancellationToken ct)
+    {
+        var userId = GetUserId();
+        await _notifications.BindDeviceAsync(userId, req, ct);
+        return Ok(ApiResponse.Ok("Device bound successfully."));
+    }
+
+    [HttpDelete("me/devices/{fcmToken}")]
+    public async Task<IActionResult> UnbindDevice(string fcmToken, CancellationToken ct)
+    {
+        await _notifications.UnbindDeviceAsync(fcmToken, ct);
+        return Ok(ApiResponse.Ok("Device unbound successfully."));
     }
 
 }

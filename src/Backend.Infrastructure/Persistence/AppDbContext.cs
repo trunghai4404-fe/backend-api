@@ -27,6 +27,8 @@ public class AppDbContext : DbContext
     public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
     public DbSet<Booking> Bookings => Set<Booking>();
     public DbSet<VehicleModel> VehicleModels => Set<VehicleModel>();
+    public DbSet<UserDevice> UserDevices => Set<UserDevice>();
+    public DbSet<Notification> Notifications => Set<Notification>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

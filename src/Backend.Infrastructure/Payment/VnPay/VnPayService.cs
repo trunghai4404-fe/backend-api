@@ -15,6 +15,7 @@ public class VnPayService : IVnPayService
     private readonly IInvoiceRepository _invoiceRepo;
     private readonly IChargingSessionRepository _sessionRepo;
     private readonly ILogger<VnPayService> _logger;
+    private readonly Backend.Application.Services.NotificationService _notifications;
 
     public VnPayService(
         IOptions<VnPayConfig> config,
@@ -22,7 +23,8 @@ public class VnPayService : IVnPayService
         IWalletRepository walletRepo,
         IInvoiceRepository invoiceRepo,
         IChargingSessionRepository sessionRepo,
-        ILogger<VnPayService> logger)
+        ILogger<VnPayService> logger,
+        Backend.Application.Services.NotificationService notifications)
     {
         _config = config.Value;
         _paymentRepo = paymentRepo;
@@ -30,6 +32,7 @@ public class VnPayService : IVnPayService
         _invoiceRepo = invoiceRepo;
         _sessionRepo = sessionRepo;
         _logger = logger;
+        _notifications = notifications;
     }
 
     public string CreatePaymentUrl(PaymentTransaction transaction, string clientIpAddress)
@@ -126,6 +129,14 @@ public class VnPayService : IVnPayService
                     Description = "Nạp qua VNPay TxnId:" + vnp_TransactionNo
                 };
                 await _walletRepo.AddTransactionAsync(wt, ct);
+                
+                // Send push
+                _ = _notifications.SendPushNotificationAsync(
+                    transaction.UserId, 
+                    "Nạp tiền thành công", 
+                    $"Bạn đã nạp thành công {transaction.Amount:N0} VND vào ví qua VNPAY.", 
+                    Backend.Domain.Enums.NotificationType.PAYMENT, 
+                    null);
             }
             else if (transaction.Type == PaymentType.INVOICE_PAYMENT && transaction.TargetId.HasValue)
             {

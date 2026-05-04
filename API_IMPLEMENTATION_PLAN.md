@@ -143,5 +143,5 @@ Dưới đây là tổng hợp tất cả các API đang hoạt động (đã c�
 - [x] Wallets API & Payment Integration API (VNPAY IPN & Topup/Pay)
 - [x] Fix lỗ hổng bảo mật: Thêm `[Authorize]` trên `ChargingSessionsController` thành công.
 - [x] Đã thêm API End-User tra cứu danh sách phiên sạc của chính mình: `GET /api/v1/users/me/charging-sessions` (phân trang, filter `state`/`from`/`to`, userId enforce từ JWT).
-- [ ] Notification + user mobile devices bind token APIs (`POST /user/devices`).
+- [x] Notification + user mobile devices bind token APIs (`POST /api/v1/users/me/devices` and `Notifications`).
 - [ ] Thêm Role/Owner check rành mạch cho các Sessions Endpoints để user không trỏ lệnh điều khiển (`Start/Stop`) được râu ông nọ sang cằm bà kia (nếu id lộ) thông qua middleware service layer authorization.

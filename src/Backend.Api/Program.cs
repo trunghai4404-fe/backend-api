@@ -20,9 +20,20 @@ using Backend.Infrastructure.Realtime;
 using Backend.Infrastructure.BackgroundJobs;
 using System.Text.Json.Serialization;
 using Backend.Api.Swagger;
+using FirebaseAdmin;
+using Google.Apis.Auth.OAuth2;
+using Backend.Infrastructure.Notifications;
 
 var builder = WebApplication.CreateBuilder(args);
 
+var firebaseConfigPath = Path.Combine(Directory.GetCurrentDirectory(), "firebase-service-account.json");
+if (File.Exists(firebaseConfigPath) && FirebaseApp.DefaultInstance == null)
+{
+    FirebaseApp.Create(new AppOptions
+    {
+        Credential = GoogleCredential.FromFile(firebaseConfigPath)
+    });
+}
 builder.Services.Configure<MqttOptions>(builder.Configuration.GetSection("Mqtt"));
 
 builder.Services.AddSignalR();
@@ -94,6 +105,7 @@ builder.Services.AddScoped<ChargingSessionService>();
 builder.Services.AddScoped<WalletService>();
 builder.Services.AddScoped<BookingService>();
 builder.Services.AddScoped<VehicleService>();
+builder.Services.AddScoped<NotificationService>();
 builder.Services.AddHttpContextAccessor();
 
 builder.Services.AddScoped<IUserRepository, UserRepository>();
@@ -109,6 +121,9 @@ builder.Services.AddScoped<IWalletRepository, WalletRepository>();
 builder.Services.AddScoped<IPaymentTransactionRepository, PaymentTransactionRepository>();
 builder.Services.AddScoped<IBookingRepository, BookingRepository>();
 builder.Services.AddScoped<IVehicleModelRepository, VehicleModelRepository>();
+builder.Services.AddScoped<IUserDeviceRepository, UserDeviceRepository>();
+builder.Services.AddScoped<INotificationRepository, NotificationRepository>();
+builder.Services.AddScoped<IPushNotificationService, FirebasePushNotificationService>();
 
 builder.Services.AddScoped<IPasswordHasher, BcryptPasswordHasher>();
 builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
