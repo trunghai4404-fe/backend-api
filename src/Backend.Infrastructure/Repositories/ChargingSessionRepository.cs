@@ -29,7 +29,10 @@ public class ChargingSessionRepository : IChargingSessionRepository
         pageSize = pageSize <= 0 ? 20 : pageSize;
         if (pageSize > 100) pageSize = 100;
 
-        var q = _db.ChargingSessions.AsNoTracking().AsQueryable();
+        var q = _db.ChargingSessions
+            .Include(x => x.Charger)
+            .AsNoTracking()
+            .AsQueryable();
 
         if (userId.HasValue)
         {
@@ -59,10 +62,40 @@ public class ChargingSessionRepository : IChargingSessionRepository
         return (sessions, total);
     }
     public async Task<ChargingSession?> FindByIdAsync(Guid id, CancellationToken ct)
-        => await _db.ChargingSessions.FirstOrDefaultAsync(x => x.Id == id, ct);
+        => await _db.ChargingSessions
+            .Include(x => x.Charger)
+            .FirstOrDefaultAsync(x => x.Id == id, ct);
+
+    public async Task<Dictionary<SessionState, int>> GetStateSummaryAsync(CancellationToken ct)
+    {
+        var summary = await _db.ChargingSessions
+            .GroupBy(x => x.State)
+            .Select(g => new { State = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.State, x => x.Count, ct);
+
+        // Đảm bảo tất cả states đều có trong dictionary, kể cả count = 0
+        var allStates = Enum.GetValues<SessionState>();
+        foreach (var state in allStates)
+        {
+            if (!summary.ContainsKey(state))
+                summary[state] = 0;
+        }
+
+        return summary;
+    }
 
     public async Task AddAsync(ChargingSession session, CancellationToken ct)
         => await _db.ChargingSessions.AddAsync(session, ct);
+
+    public async Task DeleteAsync(Guid id, CancellationToken ct)
+    {
+        var session = await _db.ChargingSessions.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (session != null)
+        {
+            _db.ChargingSessions.Remove(session);
+            await SaveChangesAsync(ct);
+        }
+    }
 
     public Task SaveChangesAsync(CancellationToken ct)
         => _db.SaveChangesAsync(ct);

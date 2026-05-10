@@ -8,6 +8,7 @@ public interface IChargerRepository
 {
     Task<(IReadOnlyList<Charger> chargers, long total)> SearchAsync(
         string? search,
+        Guid? stationId,
         ChargerStatus? status,
         int page,
         int pageSize,
@@ -23,6 +24,8 @@ public interface IChargerRepository
     );
 
     Task<Charger?> FindByIdAsync(Guid id, CancellationToken ct);
+
+    Task<IReadOnlyList<ChargerStatusSummaryItem>> GetStatusSummaryAsync(CancellationToken ct);
 
     Task<Charger?> FindByCodeAsync(string chargerCode, CancellationToken ct);
 
@@ -42,4 +45,9 @@ public interface IChargerRepository
     /// Dùng để tính trạm gần nhất trên tuyến đường phía Application layer.
     /// </summary>
     Task<IReadOnlyList<Charger>> GetAllAvailableWithStationAsync(CancellationToken ct);
+
+    /// <summary>
+    /// Lấy tất cả charger đang online nhưng đã quá thời gian threshold không gửi heartbeat.
+    /// </summary>
+    Task<IReadOnlyList<Charger>> GetOfflineChargersAsync(TimeSpan timeoutThreshold, CancellationToken ct);
 }

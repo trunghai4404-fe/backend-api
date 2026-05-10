@@ -95,6 +95,10 @@ public record ChargerHeartbeatListResponse(
     int PageSize
 );
 
+public record ChargerStatusSummaryItem(
+    ChargerStatus Status,
+    long Count
+);
 
 public record PagedResult<T>(
     int Page,

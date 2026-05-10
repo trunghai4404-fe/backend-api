@@ -131,7 +131,12 @@ Do ESP32 không có pin nuôi đồng hồ thời gian thực (RTC) khi mất đ
 - Khi setup chuỗi đăng nhập ở ESP32 lên broker, dùng chức năng **Last Will and Testament (LWT)** (Di chúc).
 - Set ESP32 khi login cấu hình LWT topic là `chargers/CHG_001/heartbeat`.
 - Nội dung LWT nên khác một chút, vd: `{ "status": "OFFLINE" }`
-- Điều này để làm gì? Nếu mạng Wifi rớt đột ngột và TCP chết, Broker MQTT sẽ tự động móc "di chúc" này và bắn ra thay ESP32. Nếu Backend đọc được tin kiện Heartbeat này kèm trạng thái offline, ta có thể tự động đổi màu hiển thị thiết bị trên App Flutter thành xám/đỏ (đứt mạng).
+- Điều này để làm gì? Nếu mạng Wifi rớt đột ngột và TCP chết, Broker MQTT sẽ tự động móc "di chúc" này và bắn ra thay ESP32. Nếu Backend đọc được tin kiện Heartbeat này kèm trạng thái offline, ta tự động đổi trạng thái thiết bị thành `OFFLINE` (trên App sẽ hiển thị đứt mạng).
+- Khi thiết bị khởi động lại và kết nối thành công, nó nên gửi một bản tin Heartbeat với nội dung `{ "status": "ONLINE" }`. Lúc này, Backend sẽ tự động phục hồi trạng thái:
+  - Nếu có tiến trình sạc đang chạy (`RUNNING` / `PAUSED`), trạm tự động chuyển về `OCCUPIED`.
+  - Nếu có người dùng đang đặt trước (`Pending` / `Active`), trạm tự động chuyển về `RESERVED`.
+  - Nếu không vướng bận gì, trạm tự chuyển về `AVAILABLE`.
+- **Dự phòng (Fallback):** Trong trường hợp rớt kết nối mạng trầm trọng mà không kịp phát sinh LWT, hệ thống Backend đã tích hợp sẵn một **Background Service (`ChargerOfflineWorker`)** tự động quét định kỳ mỗi 1 phút. Bất kỳ trạm sạc nào không có tín hiệu Heartbeat (cột `LastSeenAt`) quá 5 phút sẽ tự động bị giáng xuống trạng thái `OFFLINE` để đảm bảo hệ thống luôn mô tả đúng thực tế.
 
 ## 6. Luồng Demo Code Arduino C++ Pseudo-Code cơ bản
 

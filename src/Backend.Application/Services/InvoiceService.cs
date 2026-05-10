@@ -11,19 +11,22 @@ public class InvoiceService
     private readonly IChargingSessionRepository _sessionRepo;
     private readonly IVnPayService _vnPayService;
     private readonly IPaymentTransactionRepository _paymentRepo;
+    private readonly IUserRepository _userRepo;
 
     public InvoiceService(
         IInvoiceRepository invoiceRepo,
         IWalletRepository walletRepo,
         IChargingSessionRepository sessionRepo,
         IVnPayService vnPayService,
-        IPaymentTransactionRepository paymentRepo)
+        IPaymentTransactionRepository paymentRepo,
+        IUserRepository userRepo)
     {
         _invoiceRepo = invoiceRepo;
         _walletRepo = walletRepo;
         _sessionRepo = sessionRepo;
         _vnPayService = vnPayService;
         _paymentRepo = paymentRepo;
+        _userRepo = userRepo;
     }
 
     public async Task<InvoiceResponse?> GetInvoiceByIdAsync(Guid id, CancellationToken ct)
@@ -31,7 +34,7 @@ public class InvoiceService
         var invoice = await _invoiceRepo.FindByIdAsync(id, ct);
         if (invoice == null) return null;
 
-        return MapToResponse(invoice);
+        return await MapToResponseAsync(invoice, ct);
     }
 
     public async Task<PagedResult<InvoiceResponse>> SearchInvoicesAsync(
@@ -45,7 +48,11 @@ public class InvoiceService
     {
         var (invoices, total) = await _invoiceRepo.SearchAsync(userId, status, from, to, page, pageSize, ct);
 
-        var items = invoices.Select(MapToResponse).ToList();
+        var items = new List<InvoiceResponse>();
+        foreach (var invoice in invoices)
+        {
+            items.Add(await MapToResponseAsync(invoice, ct));
+        }
 
         return new PagedResult<InvoiceResponse>(page, pageSize, total, items);
     }
@@ -118,10 +125,8 @@ public class InvoiceService
         var session = await _sessionRepo.FindByIdAsync(invoice.SessionId, ct);
         if (session != null && session.State == SessionState.BILLED)
         {
-            // Do not change state to COMPLETED as there is no such state, let it be BILLED.
-            // Or change to STOPPED if that is what was intended. Actually BILLED means the session is over and billed.
-            // We just keep its state as is (or if we had a PAID state we would set it).
-            // Let's just leave it as BILLED since the Invoice handles the PAID status.
+            session.State = SessionState.COMPLETE;
+            await _sessionRepo.SaveChangesAsync(ct);
         }
 
         await _walletRepo.AddTransactionAsync(tx, ct);
@@ -129,15 +134,28 @@ public class InvoiceService
         // Save all changes in the current context
         await _walletRepo.SaveChangesAsync(ct);
 
-        return MapToResponse(invoice);
+        return await MapToResponseAsync(invoice, ct);
     }
 
-    private static InvoiceResponse MapToResponse(Domain.Entities.Invoice invoice)
+    private async Task<InvoiceResponse> MapToResponseAsync(Domain.Entities.Invoice invoice, CancellationToken ct)
     {
+        var user = await _userRepo.FindByIdAsync(invoice.UserId, ct);
+        var userDto = user != null ? new Backend.Application.DTOs.Users.UserMeResponse(
+            user.Id,
+            user.Phone,
+            user.Email,
+            user.FullName,
+            user.IsVerified,
+            user.IsActive,
+            await _userRepo.GetUserRolesAsync(user.Id, ct),
+            null,
+            null
+        ) : throw new InvalidOperationException("User không tồn tại.");
+
         return new InvoiceResponse(
             invoice.Id,
             invoice.SessionId,
-            invoice.UserId,
+            userDto,
             invoice.Amount,
             invoice.Currency,
             invoice.Status,
@@ -145,5 +163,16 @@ public class InvoiceService
             invoice.CreatedAt,
             invoice.UpdatedAt
         );
+    }
+
+    public async Task DeleteAsync(Guid invoiceId, CancellationToken ct)
+    {
+        var invoice = await _invoiceRepo.FindByIdAsync(invoiceId, ct)
+            ?? throw new InvalidOperationException("Hóa đơn không tồn tại.");
+
+        if (invoice.Status == InvoiceStatus.PAID)
+            throw new InvalidOperationException("Không thể xóa hóa đơn đã được thanh toán.");
+
+        await _invoiceRepo.DeleteAsync(invoiceId, ct);
     }
 }

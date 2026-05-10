@@ -16,6 +16,8 @@ public interface IChargingSessionRepository
         int pageSize,
         CancellationToken ct
     );
+    Task<Dictionary<SessionState, int>> GetStateSummaryAsync(CancellationToken ct);
     Task AddAsync(ChargingSession session, CancellationToken ct);
+    Task DeleteAsync(Guid id, CancellationToken ct);
     Task SaveChangesAsync(CancellationToken ct);
 }

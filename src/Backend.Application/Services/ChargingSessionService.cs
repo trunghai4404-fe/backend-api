@@ -92,6 +92,7 @@ public class ChargingSessionService
         var items = sessions.Select(x => new SessionListItem(
             x.Id,
             x.ChargerId,
+            x.Charger?.DisplayName ?? string.Empty,
             x.State,
             x.StartAt,
             x.EndAt,
@@ -126,9 +127,35 @@ public class ChargingSessionService
         return ToDetail(s, inv?.Id);
     }
 
+    public async Task<SessionStateSummary> GetStateSummaryAsync(CancellationToken ct)
+    {
+        var summary = await _sessions.GetStateSummaryAsync(ct);
+        return new SessionStateSummary(
+            summary.GetValueOrDefault(SessionState.CREATED),
+            summary.GetValueOrDefault(SessionState.RUNNING),
+            summary.GetValueOrDefault(SessionState.PAUSED),
+            summary.GetValueOrDefault(SessionState.STOPPED),
+            summary.GetValueOrDefault(SessionState.BILLED),
+            summary.GetValueOrDefault(SessionState.COMPLETE),
+            summary.GetValueOrDefault(SessionState.FAILED),
+            summary.GetValueOrDefault(SessionState.CANCALLED)
+        );
+    }
+
+    public async Task DeleteAsync(Guid id, CancellationToken ct)
+    {
+        var session = await _sessions.FindByIdAsync(id, ct)
+            ?? throw new InvalidOperationException("Phiên sạc không tồn tại.");
+
+        if (session.State == SessionState.RUNNING || session.State == SessionState.PAUSED)
+            throw new InvalidOperationException("Không thể xóa phiên sạc đang hoạt động.");
+
+        await _sessions.DeleteAsync(id, ct);
+    }
+
     private static SessionDetailResponse ToDetail(ChargingSession s, Guid? invoiceId)
         => new(
-            s.Id, s.UserId, s.ChargerId, s.State,
+            s.Id, s.UserId, s.ChargerId, s.Charger?.DisplayName ?? string.Empty, s.State,
             s.StartAt, s.EndAt,
             s.EnergyKwh, s.Cost,
             s.TargetAmount, s.Currency,

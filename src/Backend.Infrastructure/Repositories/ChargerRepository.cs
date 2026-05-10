@@ -15,6 +15,7 @@ public class ChargerRepository : IChargerRepository
 
     public async Task<(IReadOnlyList<Charger> chargers, long total)> SearchAsync(
         string? search,
+        Guid? stationId,
         ChargerStatus? status,
         int page,
         int pageSize,
@@ -26,6 +27,11 @@ public class ChargerRepository : IChargerRepository
         if (pageSize > 100) pageSize = 100;
 
         var q = _db.Chargers.AsQueryable();
+
+        if (stationId.HasValue)
+        {
+            q = q.Where(x => x.StationId == stationId.Value);
+        }
 
         if (!string.IsNullOrWhiteSpace(search))
         {
@@ -82,6 +88,15 @@ public class ChargerRepository : IChargerRepository
             .ToListAsync(ct);
 
         return (chargers, total);
+    }
+
+    public async Task<IReadOnlyList<ChargerStatusSummaryItem>> GetStatusSummaryAsync(CancellationToken ct)
+    {
+        return await _db.Chargers
+            .GroupBy(x => x.Status)
+            .Select(g => new ChargerStatusSummaryItem(g.Key, g.LongCount()))
+            .AsNoTracking()
+            .ToListAsync(ct);
     }
 
     public Task<Charger?> FindByIdAsync(Guid id, CancellationToken ct) =>
@@ -169,5 +184,14 @@ public class ChargerRepository : IChargerRepository
         ).AsNoTracking().ToListAsync(ct);
 
         return result;
+    }
+
+    public async Task<IReadOnlyList<Charger>> GetOfflineChargersAsync(TimeSpan timeoutThreshold, CancellationToken ct)
+    {
+        var thresholdTime = DateTime.UtcNow.Subtract(timeoutThreshold);
+        return await _db.Chargers
+            .Where(c => c.Status != ChargerStatus.OFFLINE && c.Status != ChargerStatus.FAULT && c.Status != ChargerStatus.MAINTENANCE)
+            .Where(c => c.LastSeenAt == null || c.LastSeenAt < thresholdTime)
+            .ToListAsync(ct);
     }
 }

@@ -25,13 +25,14 @@ public class AdminChargersController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> List(
         [FromQuery] string? search,
+        [FromQuery] Guid? stationId,
         [FromQuery] ChargerStatus? status,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20,
         CancellationToken ct = default
     )
     {
-        var res = await _chargers.ListAsync(search, status, page, pageSize, ct);
+        var res = await _chargers.ListAsync(search, stationId, status, page, pageSize, ct);
         return Ok(ApiResponse.Ok(res));
     }
 
@@ -43,6 +44,13 @@ public class AdminChargersController : ControllerBase
     public async Task<IActionResult> Monitoring(CancellationToken ct)
     {
         var res = await _chargers.GetMonitoringAsync(ct);
+        return Ok(ApiResponse.Ok(res));
+    }
+
+    [HttpGet("summary")]
+    public async Task<IActionResult> Summary(CancellationToken ct)
+    {
+        var res = await _chargers.GetStatusSummaryAsync(ct);
         return Ok(ApiResponse.Ok(res));
     }
 
@@ -107,6 +115,17 @@ public class AdminChargersController : ControllerBase
             h.FirmwareVersion, h.IpAddress
         )).ToList();
         return Ok(ApiResponse.Ok(new ChargerHeartbeatListResponse(dtos, total, page, pageSize)));
+    }
+    [HttpGet("stations/{stationId:guid}")]
+    public async Task<IActionResult> ListByStation(
+        Guid stationId,
+        [FromQuery] Backend.Domain.Enums.ChargerStatus? status,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20,
+        CancellationToken ct = default)
+    {
+        var res = await _chargers.ListByStationAsync(stationId, status, page, pageSize, ct);
+        return Ok(ApiResponse.Ok(res));
     }
 
 }

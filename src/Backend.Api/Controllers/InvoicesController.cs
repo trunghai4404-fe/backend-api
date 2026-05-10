@@ -40,7 +40,7 @@ public class InvoicesController : ControllerBase
         if (res == null) return NotFound(ApiResponse.Fail("Invoice không tồn tại.", "NOT_FOUND"));
 
         var userId = GetUserId();
-        if (res.UserId != userId)
+        if (res.User.Id != userId)
         {
             return StatusCode(StatusCodes.Status403Forbidden, ApiResponse.Fail("Bạn không có quyền truy cập hóa đơn này.", "FORBIDDEN"));
         }

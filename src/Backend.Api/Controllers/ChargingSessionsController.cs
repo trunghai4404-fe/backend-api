@@ -39,6 +39,15 @@ public class ChargingSessionsController : ControllerBase
         return Ok(ApiResponse.Ok(res));
 
     }
+
+    [HttpGet("summary")]
+    [Authorize(Roles = "ADMIN,OPERATOR")]
+    public async Task<IActionResult> GetSummary(CancellationToken ct)
+    {
+        var res = await _sessions.GetStateSummaryAsync(ct);
+        return Ok(ApiResponse.Ok(res));
+    }
+
     [HttpPost]
     [Authorize(Roles = "ADMIN,OPERATOR,USER")]
     public async Task<IActionResult> Create([FromBody] CreateSessionRequest req, CancellationToken ct)
@@ -86,5 +95,20 @@ public class ChargingSessionsController : ControllerBase
     {
         var cmd = await _commands.QueueAsync(id, CommandType.STOP, ct);
         return Ok(ApiResponse.Ok(cmd));
+    }
+
+    [HttpDelete("{id:guid}")]
+    [Authorize(Roles = "ADMIN")]
+    public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
+    {
+        try
+        {
+            await _sessions.DeleteAsync(id, ct);
+            return Ok(ApiResponse.Ok(message: "Phiên sạc đã được xóa thành công"));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ApiResponse.Fail(ex.Message, "DELETE_ERROR"));
+        }
     }
 }

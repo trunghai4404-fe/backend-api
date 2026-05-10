@@ -21,7 +21,12 @@ Hệ thống Backend đóng cả 2 vai trò là **Subscriber (Lắng nghe sự k
 - **Mục đích:** Để báo cho Backend biết trạm sạc vẫn đang kết nối mạng. Nếu thời gian này không được cập nhật một lúc lâu thì Backend sẽ coi trạm đó là đang Offline.
 - **File xử lý:** `HeartbeatHandler.cs`
 - **Topic nhận:** `chargers/{chargerCode}/heartbeat`
-- **Hoạt động:** Tìm kiếm trong Database trạm sạc theo `chargerCode`, và cập nhật cột `last_seen_at` bằng với thời gian ở payload gửi lên (nếu có) hoặc bằng thời gian hiện tại của server.
+- **Hoạt động:** 
+  1. Cập nhật mốc thời gian `last_seen_at` bằng với thời gian gửi để đánh dấu hoạt động.
+  2. Bắt giá trị `status` (nếu có) trong payload:
+     - Nếu `OFFLINE` (thường do Last Will): Chuyển trạng thái trạm thành `OFFLINE`.
+     - Nếu `ONLINE` (vừa khởi động lại): Kiểm tra xem có phiên sạc đang chạy (`RUNNING`/`PAUSED`) không -> gán `OCCUPIED`. Nếu có người đặt chỗ -> gán `RESERVED`. Nếu trống -> gán `AVAILABLE`.
+  3. **Cơ chế phụ (Dự phòng):** Hệ thống có 1 background worker là `ChargerOfflineWorker.cs` luôn chạy ngầm để quét những thiết bị không gửi Heartbeat quá 5 phút và tự động gán chúng về `OFFLINE`.
 
 ### B. Telemetry (Nhận thông số gửi liên tục)
 

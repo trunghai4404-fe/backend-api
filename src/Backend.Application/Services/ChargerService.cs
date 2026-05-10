@@ -18,6 +18,7 @@ public class ChargerService
 
     public async Task<PagedResult<ChargerListItem>> ListAsync(
         string? search,
+        Guid? stationId,
         ChargerStatus? status,
         int page,
         int pageSize,
@@ -28,7 +29,7 @@ public class ChargerService
         pageSize = pageSize <= 0 ? 20 : pageSize;
         if (pageSize > 100) pageSize = 100;
 
-        var (chargers, total) = await _chargers.SearchAsync(search, status, page, pageSize, ct);
+        var (chargers, total) = await _chargers.SearchAsync(search, stationId, status, page, pageSize, ct);
         var items = chargers.Select(x => new ChargerListItem(
             x.Id,
             x.StationId,
@@ -48,6 +49,20 @@ public class ChargerService
             total,
             items
         );
+    }
+
+    public async Task<IReadOnlyList<ChargerStatusSummaryItem>> GetStatusSummaryAsync(CancellationToken ct)
+    {
+        var groups = await _chargers.GetStatusSummaryAsync(ct);
+        var summary = Enum.GetValues<ChargerStatus>()
+            .Cast<ChargerStatus>()
+            .Select(status => new ChargerStatusSummaryItem(
+                status,
+                groups.FirstOrDefault(x => x.Status == status)?.Count ?? 0
+            ))
+            .ToList();
+
+        return summary;
     }
 
     public async Task<ChargerDetailResponse> GetByIdAsync(Guid id, CancellationToken ct)

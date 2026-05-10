@@ -17,5 +17,6 @@ public interface IInvoiceRepository
         CancellationToken ct
     );
     Task AddAsync(Invoice invoice, CancellationToken ct);
+    Task DeleteAsync(Guid id, CancellationToken ct);
     Task SaveChangesAsync(CancellationToken ct);
 }

@@ -7,6 +7,7 @@ public record CreateSessionRequest(Guid ChargerId, decimal? TargetAmount);
 public record SessionListItem(
     Guid Id,
     Guid ChargerId,
+    string displayName,
     SessionState State,
     DateTime? StartAt,
     DateTime? EndAt,
@@ -19,6 +20,7 @@ public record SessionDetailResponse(
     Guid Id,
     Guid UserId,
     Guid ChargerId,
+    string displayName,
     SessionState State,
     DateTime? StartAt,
     DateTime? EndAt,
@@ -36,4 +38,15 @@ public record PagedResult<T>(
     int PageSize,
     long Total,
     IReadOnlyList<T> Items
+);
+
+public record SessionStateSummary(
+    int Created,
+    int Running,
+    int Paused,
+    int Stopped,
+    int Billed,
+    int Complete,
+    int Failed,
+    int Cancelled
 );

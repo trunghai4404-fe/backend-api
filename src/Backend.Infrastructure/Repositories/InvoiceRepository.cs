@@ -54,6 +54,16 @@ public class InvoiceRepository : IInvoiceRepository
     public async Task AddAsync(Invoice invoice, CancellationToken ct)
         => await _db.Invoices.AddAsync(invoice, ct);
 
+    public async Task DeleteAsync(Guid id, CancellationToken ct)
+    {
+        var invoice = await _db.Invoices.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (invoice != null)
+        {
+            _db.Invoices.Remove(invoice);
+            await SaveChangesAsync(ct);
+        }
+    }
+
     public Task SaveChangesAsync(CancellationToken ct)
         => _db.SaveChangesAsync(ct);
 }

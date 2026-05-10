@@ -40,4 +40,18 @@ public class AdminInvoicesController : ControllerBase
         if (res == null) return NotFound(ApiResponse.Fail("Invoice không tồn tại.", "NOT_FOUND"));
         return Ok(ApiResponse.Ok(res));
     }
+
+    [HttpDelete("{id:guid}")]
+    public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
+    {
+        try
+        {
+            await _invoices.DeleteAsync(id, ct);
+            return Ok(ApiResponse.Ok(message: "Hóa đơn đã được xóa thành công"));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ApiResponse.Fail(ex.Message, "DELETE_ERROR"));
+        }
+    }
 }
