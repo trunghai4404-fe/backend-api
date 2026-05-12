@@ -12,6 +12,9 @@ public class TelemetryHandler : ITelemetryHandler
     private readonly IChargerRepository _chargers;
     private readonly IChargingSessionRepository _sessions;
     private readonly IChargingTelemetryRepository _telemetry;
+    private readonly IInvoiceRepository _invoices;
+    private readonly IBookingRepository _bookings;
+    private readonly IChargerCommandRepository _commands;
     private readonly IUnitOfWork _uow;
     private readonly IRealtimeNotifier _notifier;
     private readonly CommandService _commandService;
@@ -21,6 +24,9 @@ public class TelemetryHandler : ITelemetryHandler
         IChargerRepository chargers,
         IChargingSessionRepository sessions,
         IChargingTelemetryRepository telemetry,
+        IInvoiceRepository invoices,
+        IBookingRepository bookings,
+        IChargerCommandRepository commands,
         IUnitOfWork uow,
         IRealtimeNotifier notifier,
         CommandService commandService,
@@ -29,6 +35,9 @@ public class TelemetryHandler : ITelemetryHandler
         _chargers = chargers;
         _sessions = sessions;
         _telemetry = telemetry;
+        _invoices = invoices;
+        _bookings = bookings;
+        _commands = commands;
         _uow = uow;
         _notifier = notifier;
         _commandService = commandService;
@@ -44,6 +53,7 @@ public class TelemetryHandler : ITelemetryHandler
             ?? throw new InvalidOperationException("Session not found.");
 
         if (session.ChargerId != charger.Id) return;
+
 
         // lưu telemetry
         await _telemetry.AddAsync(new ChargingTelemetry
@@ -71,19 +81,43 @@ public class TelemetryHandler : ITelemetryHandler
         }
         session.LastEnergyWhTotal = msg.EnergyWhTotal;
 
+        var deltaKwh = deltaWh / 1000m;
+        var wasActive = session.State == SessionState.RUNNING || session.State == SessionState.PAUSED;
+        if (wasActive)
+        {
+            session.EnergyKwh += deltaKwh;
+            session.Cost += deltaKwh * charger.PricePerKwh;
+        }
+
+        Invoice? endedInvoice = null;
+        var stopReason = "UNKNOWN";
+        DateTime? endedAt = null;
+
         // update state when push button on charger
         if (msg.State == "RUNNING" && session.State == SessionState.PAUSED)
             session.State = SessionState.RUNNING;
         else if (msg.State == "PAUSED" && session.State == SessionState.RUNNING)
             session.State = SessionState.PAUSED;
-        else if (msg.State == "STOPPED" && session.State == SessionState.RUNNING)
-            session.State = SessionState.STOPPED;
-
-        var deltaKwh = deltaWh / 1000m;
-        if (session.State == SessionState.RUNNING || session.State == SessionState.PAUSED)
+        else if (msg.State == "STOPPED" && wasActive)
         {
-            session.EnergyKwh += deltaKwh;
-            session.Cost += deltaKwh * charger.PricePerKwh;
+            var activeStopCommand = await _commands.FindActiveBySessionAndTypeAsync(session.Id, CommandType.STOP, ct);
+
+            if (activeStopCommand != null)
+            {
+                session.State = SessionState.STOPPED;
+                session.EndAt ??= DateTime.UtcNow;
+                charger.Status = ChargerStatus.AVAILABLE;
+            }
+            else
+            {
+                endedInvoice = await FinalizeStoppedSessionAsync(session, charger, ct);
+                endedAt = session.EndAt;
+                stopReason = session.TargetAmount.HasValue &&
+                    session.TargetAmount.Value > 0 &&
+                    session.Cost >= session.TargetAmount.Value
+                        ? "TARGET_AMOUNT_REACHED"
+                        : "MANUAL_STOP";
+            }
         }
 
         await _uow.SaveChangesAsync(ct);
@@ -100,6 +134,21 @@ public class TelemetryHandler : ITelemetryHandler
             }
         }
 
+        if (endedInvoice != null && endedAt.HasValue)
+        {
+            await _notifier.NotifySessionEndedAsync(
+                session.Id,
+                session.State.ToString(),
+                stopReason,
+                session.Cost,
+                session.EnergyKwh,
+                endedInvoice.Id,
+                endedInvoice.Amount,
+                endedInvoice.Currency,
+                endedAt.Value,
+                ct);
+        }
+
         // realtime: group theo session
         await _notifier.NotifyTelemetryAsync(
             session.Id,
@@ -112,5 +161,43 @@ public class TelemetryHandler : ITelemetryHandler
             msg.Current,
             msg.PowerW,
             ct);
+    }
+
+    private async Task<Invoice> FinalizeStoppedSessionAsync(ChargingSession session, Charger charger, CancellationToken ct)
+    {
+        session.EndAt ??= DateTime.UtcNow;
+        charger.Status = ChargerStatus.AVAILABLE;
+
+        var invoice = await _invoices.FindBySessionIdAsync(session.Id, ct);
+        if (invoice == null)
+        {
+            var booking = await _bookings.GetActiveBookingForUserAndChargerAsync(session.UserId, session.ChargerId, ct);
+            decimal payableAmount = session.Cost;
+
+            if (booking != null)
+            {
+                payableAmount = Math.Max(0m, session.Cost - booking.BookingFee);
+                booking.Status = BookingStatus.Completed;
+            }
+
+            payableAmount = decimal.Round(payableAmount, 0, MidpointRounding.AwayFromZero);
+
+            var invoiceStatus = payableAmount == 0m ? InvoiceStatus.PAID : InvoiceStatus.UNPAID;
+            invoice = new Invoice
+            {
+                Id = Guid.NewGuid(),
+                SessionId = session.Id,
+                UserId = session.UserId,
+                Amount = payableAmount,
+                Currency = session.Currency,
+                Status = invoiceStatus,
+                PaidAt = invoiceStatus == InvoiceStatus.PAID ? DateTime.UtcNow : null
+            };
+
+            await _invoices.AddAsync(invoice, ct);
+        }
+
+        session.State = SessionState.BILLED;
+        return invoice;
     }
 }
