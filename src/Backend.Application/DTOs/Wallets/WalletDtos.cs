@@ -50,6 +50,11 @@ public record TopupRequest(
     string? Description
 );
 
+public record WithdrawRequest(
+    decimal Amount,
+    string? Description
+);
+
 public record PagedResult<T>(
     int Page,
     int PageSize,

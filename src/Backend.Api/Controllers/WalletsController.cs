@@ -62,6 +62,24 @@ public class WalletsController : ControllerBase
         }
     }
 
+    [HttpPost("me/withdraw")]
+    public async Task<IActionResult> Withdraw([FromBody] WithdrawRequest req, CancellationToken ct)
+    {
+        try
+        {
+            var res = await _wallets.WithdrawAsync(GetUserId(), req, ct);
+            return Ok(ApiResponse.Ok(res, "Rut tien thanh cong"));
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(ApiResponse.Fail(ex.Message, "INVALID_REQUEST"));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ApiResponse.Fail(ex.Message, "INSUFFICIENT_BALANCE"));
+        }
+    }
+
     private Guid GetUserId()
     {
         var sub = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");

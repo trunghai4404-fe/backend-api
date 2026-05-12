@@ -50,6 +50,11 @@ public class VnPayLibrary
 
     public bool ValidateSignature(string inputHash, string secretKey)
     {
+        if (string.IsNullOrWhiteSpace(inputHash) || string.IsNullOrWhiteSpace(secretKey))
+        {
+            return false;
+        }
+
         var data = new StringBuilder();
         foreach (var (key, value) in _responseData)
         {
@@ -60,6 +65,11 @@ public class VnPayLibrary
         }
 
         var querystring = data.ToString();
+        if (querystring.Length == 0)
+        {
+            return false;
+        }
+
         querystring = querystring.Substring(0, querystring.Length - 1);
         var checkSum = HmacSHA512(secretKey, querystring);
 

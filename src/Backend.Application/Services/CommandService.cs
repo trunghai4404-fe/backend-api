@@ -144,6 +144,8 @@ public class CommandService
                             booking.Status = BookingStatus.Completed;
                         }
 
+                        payableAmount = decimal.Round(payableAmount, 0, MidpointRounding.AwayFromZero);
+
                         var invoiceStatus = payableAmount == 0m ? InvoiceStatus.PAID : InvoiceStatus.UNPAID;
                         await _invoices.AddAsync(new Invoice
                         {

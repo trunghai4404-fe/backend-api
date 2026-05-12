@@ -24,7 +24,7 @@ namespace Backend.Infrastructure.Persistence.Migrations
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "payment_type", new[] { "topup", "invoice_payment" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "station_status", new[] { "active", "inactive" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "user_role", new[] { "admin", "operator", "user" });
-            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "wallet_tx_type", new[] { "topup", "payment", "refund", "booking_fee" });
+            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "wallet_tx_type", new[] { "topup", "payment", "refund", "booking_fee", "withdraw" });
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
             modelBuilder.Entity("Backend.Domain.Entities.Booking", b =>
@@ -537,6 +537,7 @@ namespace Backend.Infrastructure.Persistence.Migrations
                         .HasColumnName("title");
 
                     b.Property<string>("Type")
+                        .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)")
                         .HasColumnName("type");

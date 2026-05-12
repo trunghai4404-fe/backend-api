@@ -71,7 +71,7 @@ public class InvoiceService
         var transaction = new Domain.Entities.PaymentTransaction
         {
             UserId = userId,
-            Amount = invoice.Amount,
+            Amount = NormalizeVndAmount(invoice.Amount),
             Provider = "VNPAY",
             Status = PaymentStatus.PENDING,
             Type = PaymentType.INVOICE_PAYMENT,
@@ -173,5 +173,9 @@ public class InvoiceService
             throw new InvalidOperationException("Không thể xóa hóa đơn đã được thanh toán.");
 
         await _invoiceRepo.DeleteAsync(invoiceId, ct);
+    }
+    private static decimal NormalizeVndAmount(decimal amount)
+    {
+        return decimal.Round(amount, 0, MidpointRounding.AwayFromZero);
     }
 }

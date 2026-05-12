@@ -42,24 +42,22 @@ public class VnPayService : IVnPayService
         vnpay.AddRequestData("vnp_Version", _config.Version);
         vnpay.AddRequestData("vnp_Command", _config.Command);
         vnpay.AddRequestData("vnp_TmnCode", _config.TmnCode);
-
-        var amount = (long)(transaction.Amount * 100);
-        vnpay.AddRequestData("vnp_Amount", amount.ToString());
-
+        vnpay.AddRequestData("vnp_Amount", ToVnPayAmount(transaction.Amount).ToString());
         vnpay.AddRequestData("vnp_CreateDate", DateTime.Now.ToString("yyyyMMddHHmmss"));
         vnpay.AddRequestData("vnp_CurrCode", _config.CurrCode);
         vnpay.AddRequestData("vnp_IpAddr", clientIpAddress);
         vnpay.AddRequestData("vnp_Locale", _config.Locale);
 
-        string orderInfoPrefix = transaction.Type == PaymentType.INVOICE_PAYMENT ? "Thanh toan hoa don MS:" : "Thanh toan nap tien MS:";
+        var orderInfoPrefix = transaction.Type == PaymentType.INVOICE_PAYMENT
+            ? "Thanh toan hoa don MS:"
+            : "Thanh toan nap tien MS:";
 
         vnpay.AddRequestData("vnp_OrderInfo", orderInfoPrefix + transaction.Id.ToString("N"));
-        vnpay.AddRequestData("vnp_OrderType", "other"); // default
+        vnpay.AddRequestData("vnp_OrderType", "other");
         vnpay.AddRequestData("vnp_ReturnUrl", _config.ReturnUrl);
         vnpay.AddRequestData("vnp_TxnRef", transaction.Id.ToString("N"));
 
-        var paymentUrl = vnpay.CreateRequestUrl(_config.BaseUrl, _config.HashSecret);
-        return paymentUrl;
+        return vnpay.CreateRequestUrl(_config.BaseUrl, _config.HashSecret);
     }
 
     public async Task<VnPayIpnResponse> ProcessIpnAsync(IEnumerable<KeyValuePair<string, string>> query, CancellationToken ct)
@@ -74,14 +72,21 @@ public class VnPayService : IVnPayService
         string vnp_ResponseCode = queryDict.GetValueOrDefault("vnp_ResponseCode") ?? "";
         string vnp_TransactionStatus = queryDict.GetValueOrDefault("vnp_TransactionStatus") ?? "";
         string vnp_TransactionNo = queryDict.GetValueOrDefault("vnp_TransactionNo") ?? "";
-
-        // Amount value usually comes back as string from VNPAY
         string vnpAmountStr = queryDict.GetValueOrDefault("vnp_Amount") ?? "0";
 
-        bool isValidSignature = vnpay.ValidateSignature(vnp_SecureHash, _config.HashSecret);
-        if (!isValidSignature)
+        if (string.IsNullOrWhiteSpace(vnp_SecureHash) ||
+            string.IsNullOrWhiteSpace(vnp_TxnRef) ||
+            string.IsNullOrWhiteSpace(vnp_ResponseCode) ||
+            string.IsNullOrWhiteSpace(vnp_TransactionStatus) ||
+            string.IsNullOrWhiteSpace(vnpAmountStr))
         {
-            _logger.LogWarning("VnPay IPN Invalid Signature. TxnRef: {TxnRef}", vnp_TxnRef);
+            _logger.LogWarning("VnPay IPN missing required parameters. TxnRef: {TxnRef}", vnp_TxnRef);
+            return new VnPayIpnResponse("99", "Missing required parameters");
+        }
+
+        if (!vnpay.ValidateSignature(vnp_SecureHash, _config.HashSecret))
+        {
+            _logger.LogWarning("VnPay IPN invalid signature. TxnRef: {TxnRef}", vnp_TxnRef);
             return new VnPayIpnResponse("97", "Invalid Signature");
         }
 
@@ -96,20 +101,40 @@ public class VnPayService : IVnPayService
             return new VnPayIpnResponse("01", "Order not found");
         }
 
-        // Check sum amount if needed. We don't have partial payments here.
-        long vnp_Amount = Convert.ToInt64(vnpAmountStr);
-        long expectedAmount = (long)(transaction.Amount * 100);
+        if (!long.TryParse(vnpAmountStr, out long vnp_Amount))
+        {
+            return new VnPayIpnResponse("04", "Invalid amount");
+        }
+
+        long expectedAmount = ToVnPayAmount(transaction.Amount);
         if (vnp_Amount != expectedAmount)
         {
+            _logger.LogWarning(
+                "VnPay IPN invalid amount. TxnRef: {TxnRef}, VnPayAmount: {VnPayAmount}, ExpectedAmount: {ExpectedAmount}, TransactionAmount: {TransactionAmount}",
+                vnp_TxnRef,
+                vnp_Amount,
+                expectedAmount,
+                transaction.Amount);
             return new VnPayIpnResponse("04", "Invalid amount");
         }
 
         if (transaction.Status != PaymentStatus.PENDING)
         {
+            if (transaction.Status == PaymentStatus.SUCCESS &&
+                transaction.Type == PaymentType.INVOICE_PAYMENT &&
+                transaction.TargetId.HasValue)
+            {
+                await MarkPaidInvoiceSessionCompleteAsync(transaction.TargetId.Value, ct);
+                await _sessionRepo.SaveChangesAsync(ct);
+            }
+
             return new VnPayIpnResponse("02", "Order already confirmed");
         }
 
         transaction.ProviderTransactionId = vnp_TransactionNo;
+
+        string? notificationTitle = null;
+        string? notificationBody = null;
 
         if (vnp_ResponseCode == "00" && vnp_TransactionStatus == "00")
         {
@@ -120,45 +145,51 @@ public class VnPayService : IVnPayService
                 var wallet = await _walletRepo.GetOrCreateByUserIdAsync(transaction.UserId, ct);
                 wallet.Balance += transaction.Amount;
 
-                var wt = new WalletTransaction
+                await _walletRepo.AddTransactionAsync(new WalletTransaction
                 {
                     WalletId = wallet.Id,
                     Amount = transaction.Amount,
                     TxType = WalletTxType.TOPUP,
                     ReferenceId = "VNPAY-" + transaction.Id.ToString("N"),
-                    Description = "Nạp qua VNPay TxnId:" + vnp_TransactionNo
-                };
-                await _walletRepo.AddTransactionAsync(wt, ct);
-                
-                // Send push
-                _ = _notifications.SendPushNotificationAsync(
-                    transaction.UserId, 
-                    "Nạp tiền thành công", 
-                    $"Bạn đã nạp thành công {transaction.Amount:N0} VND vào ví qua VNPAY.", 
-                    Backend.Domain.Enums.NotificationType.PAYMENT, 
-                    null);
+                    Description = "Nap qua VNPay TxnId:" + vnp_TransactionNo
+                }, ct);
+
+                notificationTitle = "Nap tien thanh cong";
+                notificationBody = $"Ban da nap thanh cong {transaction.Amount:N0} VND vao vi qua VNPAY.";
             }
             else if (transaction.Type == PaymentType.INVOICE_PAYMENT && transaction.TargetId.HasValue)
             {
                 var invoice = await _invoiceRepo.FindByIdAsync(transaction.TargetId.Value, ct);
-                if (invoice != null && invoice.Status != InvoiceStatus.PAID)
+                if (invoice != null)
                 {
-                    invoice.Status = InvoiceStatus.PAID;
-                    invoice.PaidAt = DateTime.UtcNow;
+                    var alreadyPaid = invoice.Status == InvoiceStatus.PAID;
+                    if (!alreadyPaid)
+                    {
+                        invoice.Status = InvoiceStatus.PAID;
+                        invoice.PaidAt = DateTime.UtcNow;
+                    }
 
                     var session = await _sessionRepo.FindByIdAsync(invoice.SessionId, ct);
                     if (session != null && session.State == SessionState.BILLED)
                     {
-                        // Update session state logic here if needed.
+                        session.State = SessionState.COMPLETE;
                     }
 
-                    // Send push
-                    _ = _notifications.SendPushNotificationAsync(
-                        transaction.UserId, 
-                        "Thanh toán hóa đơn thành công", 
-                        $"Bạn đã thanh toán thành công {transaction.Amount:N0} VND cho hóa đơn sạc điện qua VNPAY.", 
-                        Backend.Domain.Enums.NotificationType.PAYMENT, 
-                        null);
+                    if (!alreadyPaid)
+                    {
+                        var wallet = await _walletRepo.GetOrCreateByUserIdAsync(transaction.UserId, ct);
+                        await _walletRepo.AddTransactionAsync(new WalletTransaction
+                        {
+                            WalletId = wallet.Id,
+                            Amount = -transaction.Amount,
+                            TxType = WalletTxType.PAYMENT,
+                            ReferenceId = "INV-" + invoice.Id.ToString("N"),
+                            Description = "Thanh toan hoa don qua VNPay TxnId:" + vnp_TransactionNo
+                        }, ct);
+
+                        notificationTitle = "Thanh toan hoa don thanh cong";
+                        notificationBody = $"Ban da thanh toan thanh cong {transaction.Amount:N0} VND cho hoa don sac dien qua VNPAY.";
+                    }
                 }
             }
         }
@@ -170,6 +201,44 @@ public class VnPayService : IVnPayService
         await _paymentRepo.SaveChangesAsync(ct);
         await _walletRepo.SaveChangesAsync(ct);
 
+        if (notificationTitle != null && notificationBody != null)
+        {
+            try
+            {
+                await _notifications.SendPushNotificationAsync(
+                    transaction.UserId,
+                    notificationTitle,
+                    notificationBody,
+                    Backend.Domain.Enums.NotificationType.PAYMENT,
+                    null);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Failed to send VnPay payment notification. TxnRef: {TxnRef}", vnp_TxnRef);
+            }
+        }
+
         return new VnPayIpnResponse("00", "Confirm Success");
+    }
+
+    private static long ToVnPayAmount(decimal amount)
+    {
+        var vndAmount = decimal.Round(amount, 0, MidpointRounding.AwayFromZero);
+        return checked((long)(vndAmount * 100m));
+    }
+
+    private async Task MarkPaidInvoiceSessionCompleteAsync(Guid invoiceId, CancellationToken ct)
+    {
+        var invoice = await _invoiceRepo.FindByIdAsync(invoiceId, ct);
+        if (invoice == null || invoice.Status != InvoiceStatus.PAID)
+        {
+            return;
+        }
+
+        var session = await _sessionRepo.FindByIdAsync(invoice.SessionId, ct);
+        if (session != null && session.State == SessionState.BILLED)
+        {
+            session.State = SessionState.COMPLETE;
+        }
     }
 }

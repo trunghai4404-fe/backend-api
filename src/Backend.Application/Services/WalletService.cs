@@ -77,6 +77,7 @@ public class WalletService
             Amount = req.Amount,
             Provider = "VNPAY",
             Status = PaymentStatus.PENDING,
+            Type = PaymentType.TOPUP,
             Description = req.Description ?? "Nạp tiền vào ví qua VNPay"
         };
 
@@ -91,6 +92,33 @@ public class WalletService
             PaymentUrl: paymentUrl,
             TransactionId: transaction.Id
         );
+    }
+
+    public async Task<WalletTransactionResponse> WithdrawAsync(Guid userId, WithdrawRequest req, CancellationToken ct)
+    {
+        if (req.Amount <= 0) throw new ArgumentException("Số tiền cần rút phải lớn hơn 0");
+
+        var wallet = await _walletRepo.GetOrCreateByUserIdAsync(userId, ct);
+        if (wallet.Balance < req.Amount)
+        {
+            throw new InvalidOperationException("Số dư không đủ để thực hiện giao dịch");
+        }
+
+        wallet.Balance -= req.Amount;
+
+        var tx = new WalletTransaction
+        {
+            WalletId = wallet.Id,
+            Amount = -req.Amount,
+            TxType = WalletTxType.WITHDRAW,
+            ReferenceId = "WITHDRAW-" + Guid.NewGuid().ToString("N")[..8].ToUpper(),
+            Description = req.Description ?? "Rút tiền từ ví"
+        };
+
+        await _walletRepo.AddTransactionAsync(tx, ct);
+        await _walletRepo.SaveChangesAsync(ct);
+
+        return MapToTxResponse(tx);
     }
 
     private static WalletResponse MapToResponse(Wallet w) => new(
