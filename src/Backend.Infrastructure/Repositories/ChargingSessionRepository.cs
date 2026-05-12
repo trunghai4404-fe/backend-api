@@ -61,6 +61,47 @@ public class ChargingSessionRepository : IChargingSessionRepository
 
         return (sessions, total);
     }
+
+    public async Task<(decimal totalEnergyKwh, decimal totalPaidAmount)> GetTotalsAsync(
+        Guid? userId,
+        Guid? chargerId,
+        SessionState? state,
+        DateTime? from,
+        DateTime? to,
+        CancellationToken ct
+    )
+    {
+        var q = _db.ChargingSessions.AsNoTracking().AsQueryable();
+
+        if (userId.HasValue)
+            q = q.Where(x => x.UserId == userId.Value);
+
+        if (chargerId.HasValue)
+            q = q.Where(x => x.ChargerId == chargerId.Value);
+
+        if (state.HasValue)
+            q = q.Where(x => x.State == state.Value);
+
+        if (from.HasValue)
+            q = q.Where(x => x.CreatedAt >= from.Value);
+
+        if (to.HasValue)
+            q = q.Where(x => x.CreatedAt <= to.Value);
+
+        var totals = await q.GroupBy(x => 1)
+            .Select(g => new
+            {
+                TotalEnergy = g.Sum(x => x.EnergyKwh),
+                TotalPaid = g.Sum(x => x.Cost)
+            })
+            .FirstOrDefaultAsync(ct);
+
+        return (
+            totalEnergyKwh: totals?.TotalEnergy ?? 0m,
+            totalPaidAmount: totals?.TotalPaid ?? 0m
+        );
+    }
+
     public async Task<ChargingSession?> FindByIdAsync(Guid id, CancellationToken ct)
         => await _db.ChargingSessions
             .Include(x => x.Charger)

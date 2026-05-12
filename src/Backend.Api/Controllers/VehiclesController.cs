@@ -1,9 +1,14 @@
+using System.IO;
+using System.Linq;
 using System.Security.Claims;
 using Backend.Application.DTOs.Common;
 using Backend.Application.DTOs.Vehicles;
 using Backend.Application.Services;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Configuration;
 
 namespace Backend.Api.Controllers;
 
@@ -15,10 +20,17 @@ namespace Backend.Api.Controllers;
 public class VehiclesController : ControllerBase
 {
     private readonly VehicleService _vehicleService;
+    private readonly IWebHostEnvironment _env;
+    private readonly string _baseUrl;
 
-    public VehiclesController(VehicleService vehicleService)
+    public VehiclesController(
+        VehicleService vehicleService,
+        IWebHostEnvironment env,
+        IConfiguration config)
     {
         _vehicleService = vehicleService;
+        _env = env;
+        _baseUrl = config["BaseUrl"] ?? "http://localhost:5178";
     }
 
     // ─────────────────────────────────────────────
@@ -52,6 +64,133 @@ public class VehiclesController : ControllerBase
         catch (InvalidOperationException ex)
         {
             return NotFound(ApiResponse.Fail(ex.Message, "NOT_FOUND"));
+        }
+    }
+
+    /// <summary>
+    /// Tạo mẫu xe mới (Admin only).
+    /// </summary>
+    [HttpPost]
+    [Authorize(Roles = "ADMIN")]
+    public async Task<IActionResult> CreateVehicle(
+        [FromBody] CreateVehicleModelRequest req,
+        CancellationToken ct)
+    {
+        try
+        {
+            var result = await _vehicleService.CreateVehicleAsync(req, ct);
+            return Ok(ApiResponse.Ok(result));
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(ApiResponse.Fail(ex.Message, "VALIDATION_ERROR"));
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(ApiResponse.Fail(ex.Message, "CREATE_ERROR"));
+        }
+    }
+
+    /// <summary>
+    /// Cập nhật mẫu xe (Admin only).
+    /// </summary>
+    [HttpPut("{id:guid}")]
+    [Authorize(Roles = "ADMIN")]
+    public async Task<IActionResult> UpdateVehicle(
+        Guid id,
+        [FromBody] UpdateVehicleModelRequest req,
+        CancellationToken ct)
+    {
+        try
+        {
+            var result = await _vehicleService.UpdateVehicleAsync(id, req, ct);
+            return Ok(ApiResponse.Ok(result));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return NotFound(ApiResponse.Fail(ex.Message, "NOT_FOUND"));
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(ApiResponse.Fail(ex.Message, "VALIDATION_ERROR"));
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(ApiResponse.Fail(ex.Message, "UPDATE_ERROR"));
+        }
+    }
+
+    /// <summary>
+    /// Upload ảnh xe và lưu URL vào Vehicle.ImageUrl (Admin only).
+    /// </summary>
+    [HttpPost("{id:guid}/image")]
+    [Authorize(Roles = "ADMIN")]
+    public async Task<IActionResult> UploadVehicleImage(
+        Guid id,
+        IFormFile file,
+        CancellationToken ct)
+    {
+        if (file == null || file.Length == 0)
+            return BadRequest(ApiResponse.Fail("Vui lòng chọn ảnh hợp lệ.", "INVALID_FILE"));
+
+        var permittedExtensions = new[] { ".png", ".jpg", ".jpeg", ".webp", ".gif" };
+        var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(extension) || !permittedExtensions.Contains(extension))
+            return BadRequest(ApiResponse.Fail("Chỉ chấp nhận định dạng ảnh: png, jpg, jpeg, webp, gif.", "INVALID_FILE_TYPE"));
+
+        var maxFileSize = 5 * 1024 * 1024;
+        if (file.Length > maxFileSize)
+            return BadRequest(ApiResponse.Fail("Kích thước ảnh tối đa là 5MB.", "FILE_TOO_LARGE"));
+
+        var webRoot = _env.WebRootPath ?? Path.Combine(Directory.GetCurrentDirectory(), "wwwroot");
+        var imageFolder = Path.Combine(webRoot, "images", "vehicles");
+        Directory.CreateDirectory(imageFolder);
+
+        var fileName = $"vehicle-{id}-{Guid.NewGuid()}{extension}";
+        var filePath = Path.Combine(imageFolder, fileName);
+
+        await using (var stream = new FileStream(filePath, FileMode.Create))
+        {
+            await file.CopyToAsync(stream, ct);
+        }
+
+        var baseUrl = _baseUrl;
+        var imageUrl = $"{baseUrl}/images/vehicles/{fileName}";
+
+        try
+        {
+            var result = await _vehicleService.UpdateVehicleImageUrlAsync(id, imageUrl, ct);
+            return Ok(ApiResponse.Ok(result));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return NotFound(ApiResponse.Fail(ex.Message, "NOT_FOUND"));
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(ApiResponse.Fail(ex.Message, "UPLOAD_ERROR"));
+        }
+    }
+
+    /// <summary>
+    /// Xóa mẫu xe (Admin only).
+    /// </summary>
+    [HttpDelete("{id:guid}")]
+    [Authorize(Roles = "ADMIN")]
+    public async Task<IActionResult> DeleteVehicle(Guid id, CancellationToken ct)
+    {
+        try
+        {
+            var message = await _vehicleService.DeleteVehicleAsync(id, ct);
+            return Ok(ApiResponse.Ok(message));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return NotFound(ApiResponse.Fail(ex.Message, "NOT_FOUND"));
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(ApiResponse.Fail(ex.Message, "DELETE_ERROR"));
         }
     }
 
@@ -159,6 +298,27 @@ public class VehiclesController : ControllerBase
         {
             return BadRequest(ApiResponse.Fail(ex.Message, "BAD_REQUEST"));
         }
+    }
+
+    /// <summary>
+    /// Debug endpoint để kiểm tra static files configuration.
+    /// </summary>
+    [HttpGet("debug/static-files")]
+    public IActionResult DebugStaticFiles()
+    {
+        var webRoot = _env.WebRootPath ?? Path.Combine(Directory.GetCurrentDirectory(), "wwwroot");
+        var imageFolder = Path.Combine(webRoot, "images", "vehicles");
+        var files = Directory.Exists(imageFolder) ? Directory.GetFiles(imageFolder) : Array.Empty<string>();
+
+        return Ok(new
+        {
+            WebRootPath = webRoot,
+            ImageFolder = imageFolder,
+            ImageFolderExists = Directory.Exists(imageFolder),
+            Files = files.Select(Path.GetFileName),
+            BaseUrl = _baseUrl,
+            SampleUrl = files.Length > 0 ? $"{_baseUrl}/images/vehicles/{Path.GetFileName(files[0])}" : null
+        });
     }
 
     private Guid GetUserId()

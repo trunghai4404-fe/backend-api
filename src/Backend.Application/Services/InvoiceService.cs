@@ -148,7 +148,6 @@ public class InvoiceService
             user.IsVerified,
             user.IsActive,
             await _userRepo.GetUserRolesAsync(user.Id, ct),
-            null,
             null
         ) : throw new InvalidOperationException("User không tồn tại.");
 

@@ -8,6 +8,7 @@ using Backend.Infrastructure.Security;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Backend.Application.Interfaces;
 using Backend.Infrastructure.Repositories;
+using Microsoft.AspNetCore.StaticFiles;
 using Backend.Infrastructure.Email;
 using Backend.Infrastructure.Payment.VnPay;
 using Backend.Application.Mqtt;
@@ -203,6 +204,11 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI(c => c.SwaggerEndpoint("/swagger/v1/swagger.json", "Smart Charging API v1"));
 }
 
+app.UseStaticFiles(new StaticFileOptions
+{
+    ServeUnknownFileTypes = true,
+    DefaultContentType = "application/octet-stream"
+});
 app.UseWebSockets();
 app.UseCors("SignalRCors");
 app.UseAuthentication();

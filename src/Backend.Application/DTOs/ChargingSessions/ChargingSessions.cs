@@ -40,6 +40,15 @@ public record PagedResult<T>(
     IReadOnlyList<T> Items
 );
 
+public record SessionListWithTotalsResponse(
+    int Page,
+    int PageSize,
+    long Total,
+    decimal TotalEnergyKwh,
+    decimal TotalPaidAmount,
+    IReadOnlyList<SessionListItem> Items
+);
+
 public record SessionStateSummary(
     int Created,
     int Running,

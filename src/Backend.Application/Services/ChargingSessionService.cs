@@ -108,7 +108,7 @@ public class ChargingSessionService
     /// Trả về danh sách phiên sạc thuộc về user hiện tại (End-User endpoint).
     /// userId được enforce từ JWT — user chỉ thấy session của chính mình.
     /// </summary>
-    public Task<PagedResult<SessionListItem>> ListMySessionsAsync(
+    public async Task<SessionListWithTotalsResponse> ListMySessionsAsync(
         Guid userId,
         SessionState? state,
         DateTime? from,
@@ -116,7 +116,26 @@ public class ChargingSessionService
         int page,
         int pageSize,
         CancellationToken ct
-    ) => ListAsync(userId, chargerId: null, state, from, to, page, pageSize, ct);
+    )
+    {
+        var (sessions, total) = await _sessions.SearchAsync(userId, chargerId: null, state, from, to, page, pageSize, ct);
+        var (totalEnergyKwh, totalPaidAmount) = await _sessions.GetTotalsAsync(userId, chargerId: null, state, from, to, ct);
+
+        var items = sessions.Select(x => new SessionListItem(
+            x.Id,
+            x.ChargerId,
+            x.Charger?.DisplayName ?? string.Empty,
+            x.State,
+            x.StartAt,
+            x.EndAt,
+            x.EnergyKwh,
+            x.Cost,
+            x.CreatedAt,
+            x.UpdatedAt
+        )).ToList();
+
+        return new SessionListWithTotalsResponse(page, pageSize, total, totalEnergyKwh, totalPaidAmount, items);
+    }
 
     public async Task<SessionDetailResponse?> GetByIdAsync(Guid id, CancellationToken ct)
     {

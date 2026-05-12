@@ -16,6 +16,14 @@ public interface IChargingSessionRepository
         int pageSize,
         CancellationToken ct
     );
+    Task<(decimal totalEnergyKwh, decimal totalPaidAmount)> GetTotalsAsync(
+        Guid? userId,
+        Guid? chargerId,
+        SessionState? state,
+        DateTime? from,
+        DateTime? to,
+        CancellationToken ct
+    );
     Task<Dictionary<SessionState, int>> GetStateSummaryAsync(CancellationToken ct);
     Task AddAsync(ChargingSession session, CancellationToken ct);
     Task DeleteAsync(Guid id, CancellationToken ct);

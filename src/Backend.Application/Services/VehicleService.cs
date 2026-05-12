@@ -46,6 +46,86 @@ public class VehicleService
         return Map(vehicle);
     }
 
+    public async Task<VehicleModelResponse> CreateVehicleAsync(
+        CreateVehicleModelRequest req,
+        CancellationToken ct)
+    {
+        ValidateVehicleRequest(req.Brand, req.ModelName, req.BatteryCapacityKwh, req.EnergyConsumptionKwhPerKm);
+
+        var model = new VehicleModel
+        {
+            Id = Guid.NewGuid(),
+            Brand = req.Brand.Trim(),
+            ModelName = req.ModelName.Trim(),
+            BatteryCapacityKwh = req.BatteryCapacityKwh,
+            EnergyConsumptionKwhPerKm = req.EnergyConsumptionKwhPerKm,
+            ImageUrl = string.IsNullOrWhiteSpace(req.ImageUrl) ? null : req.ImageUrl.Trim(),
+            IsActive = req.IsActive
+        };
+
+        await _vehicleRepo.AddAsync(model, ct);
+        await _vehicleRepo.SaveChangesAsync(ct);
+        return Map(model);
+    }
+
+    public async Task<VehicleModelResponse> UpdateVehicleAsync(
+        Guid id,
+        UpdateVehicleModelRequest req,
+        CancellationToken ct)
+    {
+        ValidateVehicleRequest(req.Brand, req.ModelName, req.BatteryCapacityKwh, req.EnergyConsumptionKwhPerKm);
+
+        var vehicle = await _vehicleRepo.FindByIdAsync(id, ct)
+            ?? throw new InvalidOperationException("Mẫu xe không tồn tại.");
+
+        vehicle.Brand = req.Brand.Trim();
+        vehicle.ModelName = req.ModelName.Trim();
+        vehicle.BatteryCapacityKwh = req.BatteryCapacityKwh;
+        vehicle.EnergyConsumptionKwhPerKm = req.EnergyConsumptionKwhPerKm;
+        vehicle.ImageUrl = string.IsNullOrWhiteSpace(req.ImageUrl) ? null : req.ImageUrl.Trim();
+
+        if (req.IsActive.HasValue)
+            vehicle.IsActive = req.IsActive.Value;
+
+        await _vehicleRepo.SaveChangesAsync(ct);
+        return Map(vehicle);
+    }
+
+    public async Task<VehicleModelResponse> UpdateVehicleImageUrlAsync(
+        Guid id,
+        string imageUrl,
+        CancellationToken ct)
+    {
+        var vehicle = await _vehicleRepo.FindByIdAsync(id, ct)
+            ?? throw new InvalidOperationException("Mẫu xe không tồn tại.");
+
+        vehicle.ImageUrl = imageUrl;
+        await _vehicleRepo.SaveChangesAsync(ct);
+        return Map(vehicle);
+    }
+
+    public async Task<string> DeleteVehicleAsync(Guid id, CancellationToken ct)
+    {
+        var vehicle = await _vehicleRepo.FindByIdAsync(id, ct)
+            ?? throw new InvalidOperationException("Mẫu xe không tồn tại.");
+
+        vehicle.IsActive = false;
+        await _vehicleRepo.SaveChangesAsync(ct);
+        return "Đã xóa mẫu xe thành công.";
+    }
+
+    private static void ValidateVehicleRequest(string brand, string modelName, double batteryCapacityKwh, double energyConsumptionKwhPerKm)
+    {
+        if (string.IsNullOrWhiteSpace(brand))
+            throw new ArgumentException("Brand không được để trống.");
+        if (string.IsNullOrWhiteSpace(modelName))
+            throw new ArgumentException("ModelName không được để trống.");
+        if (batteryCapacityKwh <= 0)
+            throw new ArgumentException("BatteryCapacityKwh phải lớn hơn 0.");
+        if (energyConsumptionKwhPerKm <= 0)
+            throw new ArgumentException("EnergyConsumptionKwhPerKm phải lớn hơn 0.");
+    }
+
     // =============================================
     // 2. CẬP NHẬT XE CỦA USER (PATCH)
     // =============================================
@@ -159,16 +239,16 @@ public class VehicleService
             throw new InvalidOperationException("Không tìm thấy trạm sạc phù hợp trên tuyến đường.");
 
         var suggestion = new NearestStationSuggestion(
-            StationId:          nearest.StationId,
-            StationName:        nearest.Station.Name,
-            StationAddress:     nearest.Station.Address,
-            Lat:                nearest.Station.Lat!.Value,
-            Lng:                nearest.Station.Lng!.Value,
+            StationId: nearest.StationId,
+            StationName: nearest.Station.Name,
+            StationAddress: nearest.Station.Address,
+            Lat: nearest.Station.Lat!.Value,
+            Lng: nearest.Station.Lng!.Value,
             DistanceFromRouteKm: Math.Round(distFromRoute, 2),
-            ChargerId:          nearest.Id,
-            ChargerCode:        nearest.ChargerCode,
+            ChargerId: nearest.Id,
+            ChargerCode: nearest.ChargerCode,
             ChargerDisplayName: nearest.DisplayName,
-            PricePerKwh:        nearest.PricePerKwh
+            PricePerKwh: nearest.PricePerKwh
         );
 
         var calcReq = new JourneyCalcRequest(req.DistanceKm, req.CurrentBatteryPct, req.SafetyBufferPct);
@@ -238,20 +318,20 @@ public class VehicleService
         if (req.CurrentBatteryPct < 0 || req.CurrentBatteryPct > 100)
             throw new ArgumentException("% pin hiện tại phải từ 0 đến 100.");
 
-        double batteryKwh     = vehicle.BatteryCapacityKwh;
+        double batteryKwh = vehicle.BatteryCapacityKwh;
         double consumptionRate = vehicle.EnergyConsumptionKwhPerKm; // kWh/km
 
         // Năng lượng hiện có trong pin
         double currentEnergyKwh = batteryKwh * req.CurrentBatteryPct / 100.0;
 
         // Năng lượng cần cho hành trình (bao gồm buffer an toàn)
-        double energyForTrip    = req.DistanceKm * consumptionRate;
-        double safetyBuffer     = batteryKwh * req.SafetyBufferPct / 100.0;
-        double requiredEnergy   = energyForTrip + safetyBuffer;
+        double energyForTrip = req.DistanceKm * consumptionRate;
+        double safetyBuffer = batteryKwh * req.SafetyBufferPct / 100.0;
+        double requiredEnergy = energyForTrip + safetyBuffer;
 
         // Cần sạc thêm bao nhiêu?
-        double needToCharge     = Math.Max(0, requiredEnergy - currentEnergyKwh);
-        bool isEnough           = needToCharge == 0;
+        double needToCharge = Math.Max(0, requiredEnergy - currentEnergyKwh);
+        bool isEnough = needToCharge == 0;
 
         // Chi phí ước tính
         decimal chargeCost = Math.Round((decimal)needToCharge * pricePerKwh, 0);

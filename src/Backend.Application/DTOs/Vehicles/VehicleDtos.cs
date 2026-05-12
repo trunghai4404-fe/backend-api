@@ -13,6 +13,26 @@ public record VehicleModelResponse(
     string? ImageUrl
 );
 
+/// <summary>Yêu cầu tạo một mẫu xe mới.</summary>
+public record CreateVehicleModelRequest(
+    string Brand,
+    string ModelName,
+    double BatteryCapacityKwh,
+    double EnergyConsumptionKwhPerKm,
+    string? ImageUrl = null,
+    bool IsActive = true
+);
+
+/// <summary>Yêu cầu cập nhật thông tin mẫu xe.</summary>
+public record UpdateVehicleModelRequest(
+    string Brand,
+    string ModelName,
+    double BatteryCapacityKwh,
+    double EnergyConsumptionKwhPerKm,
+    string? ImageUrl = null,
+    bool? IsActive = null
+);
+
 // ========================
 // PATCH USER VEHICLE
 // ========================

@@ -1,3 +1,5 @@
+using Backend.Application.DTOs.Vehicles;
+
 namespace Backend.Application.DTOs.Users;
 
 public record UserMeResponse(
@@ -8,8 +10,7 @@ public record UserMeResponse(
     bool IsVerified,
     bool IsActive,
     string[] Roles,
-    Guid? VehicleModelId,
-    string? VehicleModelName   // "<Brand> <ModelName>" hoặc null nếu chưa chọn
+    VehicleModelResponse? VehicleModel  // Thông tin đầy đủ của xe đã chọn
 );
 
 public record UpdateMyProfileRequest(

@@ -1,4 +1,5 @@
 using Backend.Application.DTOs.Users;
+using Backend.Application.DTOs.Vehicles;
 using Backend.Application.Interfaces;
 
 namespace Backend.Application.Services;
@@ -20,6 +21,19 @@ public class UserService
 
         var roles = await _users.GetUserRolesAsync(user.Id, ct);
 
+        VehicleModelResponse? vehicleModel = null;
+        if (user.VehicleModel != null)
+        {
+            vehicleModel = new VehicleModelResponse(
+                user.VehicleModel.Id,
+                user.VehicleModel.Brand,
+                user.VehicleModel.ModelName,
+                user.VehicleModel.BatteryCapacityKwh,
+                user.VehicleModel.EnergyConsumptionKwhPerKm,
+                user.VehicleModel.ImageUrl
+            );
+        }
+
         return new UserMeResponse(
             user.Id,
             user.Phone,
@@ -28,8 +42,7 @@ public class UserService
             user.IsVerified,
             user.IsActive,
             roles,
-            user.VehicleModelId,
-            user.VehicleModel is not null ? $"{user.VehicleModel.Brand} {user.VehicleModel.ModelName}" : null
+            vehicleModel
         );
     }
 
