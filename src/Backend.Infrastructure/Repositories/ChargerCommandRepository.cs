@@ -30,5 +30,14 @@ public class ChargerCommandRepository : IChargerCommandRepository
             .OrderBy(x => x.RequestedAt)
             .ToListAsync(ct);
 
+    public Task<ChargerCommand?> FindActiveBySessionAndTypeAsync(Guid sessionId, CommandType type, CancellationToken ct)
+        => _db.ChargerCommands
+            .Where(x =>
+                x.SessionId == sessionId &&
+                x.Type == type &&
+                (x.Status == CommandStatus.QUEUED || x.Status == CommandStatus.SEND))
+            .OrderByDescending(x => x.RequestedAt)
+            .FirstOrDefaultAsync(ct);
+
     public Task SaveChangesAsync(CancellationToken ct) => _db.SaveChangesAsync(ct);
 }

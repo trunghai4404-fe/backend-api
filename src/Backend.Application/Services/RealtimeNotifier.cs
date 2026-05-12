@@ -36,4 +36,37 @@ public class RealtimeNotifier : IRealtimeNotifier
             "Realtime pushed: Session={SessionId}, State={State}, Energy={EnergyKwh}kWh, Cost={Cost}",
             sessionId, sessionState, energyKwh, cost);
     }
+
+    public async Task NotifySessionEndedAsync(
+        Guid sessionId,
+        string sessionState,
+        string stopReason,
+        decimal finalCost,
+        decimal energyKwh,
+        Guid invoiceId,
+        decimal payableAmount,
+        string currency,
+        DateTime endedAt,
+        CancellationToken ct)
+    {
+        var payload = new
+        {
+            SessionId = sessionId,
+            State = sessionState,
+            StopReason = stopReason,
+            FinalCost = finalCost,
+            EnergyKwh = energyKwh,
+            InvoiceId = invoiceId,
+            PayableAmount = payableAmount,
+            Currency = currency,
+            EndedAt = endedAt,
+            Timestamp = DateTime.UtcNow
+        };
+
+        await _hubContext.SendSessionEndedToGroupAsync(sessionId.ToString(), payload, ct);
+
+        _logger.LogInformation(
+            "Session ended pushed: Session={SessionId}, State={State}, Reason={Reason}, Invoice={InvoiceId}, Payable={PayableAmount}",
+            sessionId, sessionState, stopReason, invoiceId, payableAmount);
+    }
 }

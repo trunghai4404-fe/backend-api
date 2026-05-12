@@ -17,4 +17,9 @@ public class ChargingHubContext : IChargingHubContext
     {
         await _hubContext.Clients.Group(sessionId).SendAsync("ReceiveTelemetry", data, ct);
     }
+
+    public async Task SendSessionEndedToGroupAsync(string sessionId, object data, CancellationToken ct)
+    {
+        await _hubContext.Clients.Group(sessionId).SendAsync("ReceiveSessionEnded", data, ct);
+    }
 }

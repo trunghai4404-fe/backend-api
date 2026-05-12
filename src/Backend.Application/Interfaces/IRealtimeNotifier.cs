@@ -13,4 +13,16 @@ public interface IRealtimeNotifier
         decimal? current,
         decimal? powerW,
         CancellationToken ct);
+
+    Task NotifySessionEndedAsync(
+        Guid sessionId,
+        string sessionState,
+        string stopReason,
+        decimal finalCost,
+        decimal energyKwh,
+        Guid invoiceId,
+        decimal payableAmount,
+        string currency,
+        DateTime endedAt,
+        CancellationToken ct);
 }

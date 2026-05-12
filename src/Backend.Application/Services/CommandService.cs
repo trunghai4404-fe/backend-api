@@ -15,6 +15,7 @@ public class CommandService
     private readonly IInvoiceRepository _invoices;
     private readonly IBookingRepository _bookings;
     private readonly IMqttPublisher _mqttPublisher;
+    private readonly IRealtimeNotifier _notifier;
 
     public CommandService(
         IUnitOfWork uow,
@@ -23,7 +24,8 @@ public class CommandService
         IChargerRepository chargers,
         IInvoiceRepository invoices,
         IBookingRepository bookings,
-        IMqttPublisher mqttPublisher)
+        IMqttPublisher mqttPublisher,
+        IRealtimeNotifier notifier)
     {
         _uow = uow;
         _sessions = sessions;
@@ -32,6 +34,7 @@ public class CommandService
         _invoices = invoices;
         _bookings = bookings;
         _mqttPublisher = mqttPublisher;
+        _notifier = notifier;
     }
 
     public async Task<CommandResponse> QueueAsync(Guid sessionId, CommandType type, CancellationToken ct)
@@ -53,6 +56,21 @@ public class CommandService
 
         if (type == CommandType.STOP && session.State != SessionState.RUNNING && session.State != SessionState.PAUSED)
             throw new InvalidOperationException("Chỉ STOP khi RUNNING/PAUSED.");
+
+        var activeCommand = await _commands.FindActiveBySessionAndTypeAsync(session.Id, type, ct);
+        if (activeCommand != null)
+        {
+            return new CommandResponse(
+                activeCommand.Id,
+                activeCommand.ChargerId,
+                activeCommand.SessionId,
+                activeCommand.Type,
+                activeCommand.Status,
+                activeCommand.RequestedAt,
+                activeCommand.AckedAt,
+                activeCommand.FailedAt,
+                activeCommand.ErrorMessage);
+        }
 
         var cmd = new ChargerCommand
         {
@@ -97,6 +115,10 @@ public class CommandService
         var session = await _sessions.FindByIdAsync(cmd.SessionId, ct)
             ?? throw new InvalidOperationException("Session không tồn tại.");
 
+        Invoice? endedInvoice = null;
+        var stopReason = "UNKNOWN";
+        DateTime? endedAt = null;
+
         if (!req.Success)
         {
             cmd.Status = CommandStatus.FAILED;
@@ -132,8 +154,8 @@ public class CommandService
                     session.EndAt ??= DateTime.UtcNow;
                     charger.Status = ChargerStatus.AVAILABLE;
 
-                    var existing = await _invoices.FindBySessionIdAsync(session.Id, ct);
-                    if (existing == null)
+                    endedInvoice = await _invoices.FindBySessionIdAsync(session.Id, ct);
+                    if (endedInvoice == null)
                     {
                         var booking = await _bookings.GetActiveBookingForUserAndChargerAsync(session.UserId, session.ChargerId, ct);
                         decimal payableAmount = session.Cost;
@@ -147,7 +169,7 @@ public class CommandService
                         payableAmount = decimal.Round(payableAmount, 0, MidpointRounding.AwayFromZero);
 
                         var invoiceStatus = payableAmount == 0m ? InvoiceStatus.PAID : InvoiceStatus.UNPAID;
-                        await _invoices.AddAsync(new Invoice
+                        endedInvoice = new Invoice
                         {
                             Id = Guid.NewGuid(),
                             SessionId = session.Id,
@@ -156,10 +178,17 @@ public class CommandService
                             Currency = session.Currency,
                             Status = invoiceStatus,
                             PaidAt = invoiceStatus == InvoiceStatus.PAID ? DateTime.UtcNow : null
-                        }, ct);
-
-                        session.State = SessionState.BILLED;
+                        };
+                        await _invoices.AddAsync(endedInvoice, ct);
                     }
+
+                    session.State = SessionState.BILLED;
+                    endedAt = session.EndAt;
+                    stopReason = session.TargetAmount.HasValue &&
+                        session.TargetAmount.Value > 0 &&
+                        session.Cost >= session.TargetAmount.Value
+                            ? "TARGET_AMOUNT_REACHED"
+                            : "MANUAL_STOP";
                     break;
             }
         }
@@ -168,5 +197,20 @@ public class CommandService
         charger.UpdatedAt = DateTime.UtcNow;
 
         await _uow.SaveChangesAsync(ct);
+
+        if (endedInvoice != null && endedAt.HasValue)
+        {
+            await _notifier.NotifySessionEndedAsync(
+                session.Id,
+                session.State.ToString(),
+                stopReason,
+                session.Cost,
+                session.EnergyKwh,
+                endedInvoice.Id,
+                endedInvoice.Amount,
+                endedInvoice.Currency,
+                endedAt.Value,
+                ct);
+        }
     }
 }
