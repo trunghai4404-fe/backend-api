@@ -25,3 +25,19 @@ public record AckMsg(
     string? ErrorMessage,
     DateTimeOffset? Ts
 );
+
+public record QrTokenRequestMsg(
+    string? RequestId,
+    DateTimeOffset? Ts
+);
+
+public record QrTokenResponseMsg(
+    string Status,
+    string? Message,
+    string? RequestId,
+    string ChargerCode,
+    string? QrCodeData,
+    DateTimeOffset ServerTime,
+    DateTimeOffset? ExpiresAt,
+    int? TtlSeconds
+);

@@ -105,6 +105,7 @@ builder.Services.AddScoped<CommandService>();
 builder.Services.AddScoped<ChargingSessionService>();
 builder.Services.AddScoped<WalletService>();
 builder.Services.AddScoped<BookingService>();
+builder.Services.AddScoped<ChargerQrTokenService>();
 builder.Services.AddScoped<VehicleService>();
 builder.Services.AddScoped<NotificationService>();
 builder.Services.AddHttpContextAccessor();
@@ -154,6 +155,7 @@ builder.Services.AddScoped<IMqttMessageDispatcher, MqttMessageDispatcher>();
 builder.Services.AddScoped<IHeartbeatHandler, HeartbeatHandler>();
 builder.Services.AddScoped<ITelemetryHandler, TelemetryHandler>();
 builder.Services.AddScoped<IAckHandler, AckHandler>();
+builder.Services.AddScoped<IQrTokenRequestHandler, QrTokenRequestHandler>();
 builder.Services.AddScoped<IRealtimeNotifier, RealtimeNotifier>();
 
 

@@ -2,9 +2,6 @@ using Backend.Application.DTOs.Bookings;
 using Backend.Application.Interfaces;
 using Backend.Domain.Entities;
 using Backend.Domain.Enums;
-using Microsoft.Extensions.Configuration;
-using System.Security.Cryptography;
-using System.Text;
 
 namespace Backend.Application.Services;
 
@@ -14,27 +11,25 @@ public class BookingService
     private const double MinutesPerKm = 10.0;
     private const int MinTimeoutMinutes = 5;
     private const int MaxTimeoutMinutes = 60;
-    private const int QrFrameTolerance = 3;
 
     private readonly IBookingRepository _bookingRepo;
     private readonly IChargerRepository _chargerRepo;
     private readonly IWalletRepository _walletRepo;
     private readonly IUnitOfWork _uow;
-    private readonly string _qrSecretKey;
+    private readonly ChargerQrTokenService _qrTokenService;
 
     public BookingService(
         IBookingRepository bookingRepo,
         IChargerRepository chargerRepo,
         IWalletRepository walletRepo,
         IUnitOfWork uow,
-        IConfiguration configuration)
+        ChargerQrTokenService qrTokenService)
     {
         _bookingRepo = bookingRepo;
         _chargerRepo = chargerRepo;
         _walletRepo = walletRepo;
         _uow = uow;
-        _qrSecretKey = configuration["Booking:QrSecretKey"]
-            ?? throw new InvalidOperationException("Booking:QrSecretKey chưa được cấu hình trong appsettings.");
+        _qrTokenService = qrTokenService;
     }
 
     public async Task<BookingResponse> CreateBookingAsync(
@@ -163,10 +158,11 @@ public class BookingService
 
     public async Task<QrScanResponse> ScanQrAsync(Guid userId, QrScanRequest req, CancellationToken ct)
     {
-        if (!ValidateQrCode(req.ChargerId, req.QrCodeData))
-            return new QrScanResponse("ERROR", "Mã QR không hợp lệ hoặc đã hết hạn. Vui lòng quét lại.", null);
+        var qrResult = _qrTokenService.Validate(req.QrCodeData);
+        if (!qrResult.IsValid || string.IsNullOrWhiteSpace(qrResult.ChargerCode))
+            return new QrScanResponse("ERROR", qrResult.ErrorMessage ?? "Mã QR không hợp lệ hoặc đã hết hạn. Vui lòng quét lại.", null);
 
-        var charger = await _chargerRepo.FindByCodeAsync(req.ChargerId, ct);
+        var charger = await _chargerRepo.FindByCodeAsync(qrResult.ChargerCode, ct);
         if (charger == null)
             return new QrScanResponse("ERROR", "Trụ sạc không tồn tại.", null);
 
@@ -199,6 +195,8 @@ public class BookingService
             return new QrScanResponse("SUCCESS", "Xác nhận thành công. Đây là phiên sạc đã đặt trước.", new QrScanData(
                 IsReserved: true,
                 BookingId: booking.BookingCode,
+                ChargerId: charger.Id,
+                ChargerCode: charger.ChargerCode,
                 Config: new QrScanConfig(
                     PricePerKwh: charger.PricePerKwh,
                     MaxPower: charger.MaxPowerW,
@@ -213,6 +211,8 @@ public class BookingService
         return new QrScanResponse("SUCCESS", "Xác nhận thành công. Chào mừng bạn đến sạc!", new QrScanData(
             IsReserved: false,
             BookingId: null,
+            ChargerId: charger.Id,
+            ChargerCode: charger.ChargerCode,
             Config: new QrScanConfig(
                 PricePerKwh: charger.PricePerKwh,
                 MaxPower: charger.MaxPowerW,
@@ -228,45 +228,6 @@ public class BookingService
 
         var charger = await _chargerRepo.FindByIdAsync(booking.ChargerId, ct);
         return MapToResponse(booking, charger!);
-    }
-
-    public bool ValidateQrCode(string chargerCode, string qrCodeData)
-    {
-        try
-        {
-            var parts = qrCodeData.Split('|');
-            if (parts.Length != 3) return false;
-
-            var qrChargerCode = parts[0];
-            var windowStr = parts[1];
-            var hmacShort = parts[2];
-
-            if (!qrChargerCode.Equals(chargerCode, StringComparison.OrdinalIgnoreCase))
-                return false;
-
-            if (!long.TryParse(windowStr, out long receivedWindow))
-                return false;
-
-            long currentWindow = DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 5;
-            if (Math.Abs(currentWindow - receivedWindow) > QrFrameTolerance)
-                return false;
-
-            string expectedHmacShort = ComputeHmacShort($"{chargerCode}|{receivedWindow}");
-            return string.Equals(expectedHmacShort, hmacShort, StringComparison.OrdinalIgnoreCase);
-        }
-        catch
-        {
-            return false;
-        }
-    }
-
-    private string ComputeHmacShort(string data)
-    {
-        var keyBytes = Encoding.UTF8.GetBytes(_qrSecretKey);
-        var dataBytes = Encoding.UTF8.GetBytes(data);
-        using var hmac = new HMACSHA256(keyBytes);
-        var hash = hmac.ComputeHash(dataBytes);
-        return Convert.ToHexString(hash).ToLowerInvariant()[..8];
     }
 
     private static double CalculateDistanceKm(double lat1, double lng1, double lat2, double lng2)

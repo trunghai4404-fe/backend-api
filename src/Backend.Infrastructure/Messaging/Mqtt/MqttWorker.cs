@@ -76,7 +76,8 @@ public class MqttWorker : BackgroundService
         {
             new MqttTopicFilterBuilder().WithTopic($"{topicRoot}/+/heartbeat").Build(),
             new MqttTopicFilterBuilder().WithTopic($"{topicRoot}/+/telemetry").Build(),
-            new MqttTopicFilterBuilder().WithTopic($"{topicRoot}/+/commands/ack").Build()
+            new MqttTopicFilterBuilder().WithTopic($"{topicRoot}/+/commands/ack").Build(),
+            new MqttTopicFilterBuilder().WithTopic($"{topicRoot}/+/qr/request").Build()
         };
 
         await _client.SubscribeAsync(filters);

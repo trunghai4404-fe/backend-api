@@ -15,10 +15,9 @@ public record CreateBookingRequest(
 
 /// <summary>Yêu cầu quét QR để xác thực vào màn hình sạc</summary>
 public record QrScanRequest(
-    string ChargerId,   // ChargerCode e.g. "CHG_001"
     double UserLat,
     double UserLng,
-    string QrCodeData   // Chuỗi bóc từ QR: "CHG_001|<timestamp_unix>|<hmac>"
+    string QrCodeData   // Chuỗi QR do backend phát: "Q1|CHG_001|<exp36>|<nonce>|<sig>"
 );
 
 // ========================
@@ -48,6 +47,8 @@ public record QrScanResponse(
 public record QrScanData(
     bool IsReserved,        // true = có booking, false = khách vãng lai
     string? BookingId,
+    Guid ChargerId,
+    string ChargerCode,
     QrScanConfig Config
 );
 

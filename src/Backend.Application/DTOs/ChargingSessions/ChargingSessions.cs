@@ -2,7 +2,7 @@ using Backend.Domain.Enums;
 
 namespace Backend.Application.DTOs.ChargingSessions;
 
-public record CreateSessionRequest(Guid ChargerId, decimal? TargetAmount);
+public record CreateSessionRequest(Guid ChargerId, decimal? TargetAmount, string? QrCodeData = null);
 
 public record SessionListItem(
     Guid Id,

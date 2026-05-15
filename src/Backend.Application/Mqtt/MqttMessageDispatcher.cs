@@ -9,6 +9,7 @@ public class MqttMessageDispatcher : IMqttMessageDispatcher
     private readonly IHeartbeatHandler _heartbeat;
     private readonly ITelemetryHandler _telemetry;
     private readonly IAckHandler _ack;
+    private readonly IQrTokenRequestHandler _qrTokenRequest;
 
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
@@ -18,11 +19,13 @@ public class MqttMessageDispatcher : IMqttMessageDispatcher
     public MqttMessageDispatcher(
         IHeartbeatHandler heartbeat,
         ITelemetryHandler telemetry,
-        IAckHandler ack)
+        IAckHandler ack,
+        IQrTokenRequestHandler qrTokenRequest)
     {
         _heartbeat = heartbeat;
         _telemetry = telemetry;
         _ack = ack;
+        _qrTokenRequest = qrTokenRequest;
     }
 
     public async Task DispatchAsync(string topic, string payload, CancellationToken ct)
@@ -51,6 +54,14 @@ public class MqttMessageDispatcher : IMqttMessageDispatcher
             var msg = JsonSerializer.Deserialize<AckMsg>(payload, JsonOpts)
                       ?? throw new InvalidOperationException("Ack payload invalid.");
             await _ack.HandleAsync(chargerCode, msg, ct);
+            return;
+        }
+
+        if (topic.EndsWith("/qr/request", StringComparison.OrdinalIgnoreCase))
+        {
+            var msg = JsonSerializer.Deserialize<QrTokenRequestMsg>(payload, JsonOpts)
+                      ?? new QrTokenRequestMsg(null, null);
+            await _qrTokenRequest.HandleAsync(chargerCode, msg, ct);
             return;
         }
 

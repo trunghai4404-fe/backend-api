@@ -13,6 +13,7 @@ public class ChargingSessionService
     private readonly ICurrentUserService _currentUsers;
     private readonly IWalletRepository _wallets;
     private readonly IBookingRepository _bookings;
+    private readonly ChargerQrTokenService _qrTokenService;
 
     public ChargingSessionService(
         IChargingSessionRepository sessions,
@@ -20,7 +21,8 @@ public class ChargingSessionService
         IInvoiceRepository invoices,
         ICurrentUserService currentUsers,
         IWalletRepository wallets,
-        IBookingRepository bookings)
+        IBookingRepository bookings,
+        ChargerQrTokenService qrTokenService)
     {
         _sessions = sessions;
         _chargers = chargers;
@@ -28,6 +30,7 @@ public class ChargingSessionService
         _currentUsers = currentUsers;
         _wallets = wallets;
         _bookings = bookings;
+        _qrTokenService = qrTokenService;
     }
 
     public async Task<SessionDetailResponse> CreateAsync(CreateSessionRequest req, CancellationToken ct)
@@ -44,10 +47,22 @@ public class ChargingSessionService
             booking = await _bookings.GetActiveBookingForUserAndChargerAsync(userId, charger.Id, ct);
             if (booking == null)
                 throw new InvalidOperationException("Trụ sạc đang được giữ chỗ cho người dùng khác.");
+
+            if (booking.Status != BookingStatus.Active)
+                throw new InvalidOperationException("Vui lòng quét mã QR tại trụ sạc trước khi bắt đầu phiên sạc đã đặt.");
         }
         else if (charger.Status != ChargerStatus.AVAILABLE)
         {
             throw new InvalidOperationException("Charger không sẵn sàng.");
+        }
+        else
+        {
+            var qrResult = _qrTokenService.Validate(req.QrCodeData ?? string.Empty);
+            if (!qrResult.IsValid)
+                throw new InvalidOperationException(qrResult.ErrorMessage ?? "Mã QR không hợp lệ hoặc đã hết hạn.");
+
+            if (!string.Equals(qrResult.ChargerCode, charger.ChargerCode, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Mã QR không thuộc trụ sạc đang được chọn.");
         }
 
         if (req.TargetAmount != 0 && req.TargetAmount < 100000)
@@ -67,9 +82,6 @@ public class ChargingSessionService
             TargetAmount = req.TargetAmount,
             Currency = "VND"
         };
-
-        if (booking != null && booking.Status == BookingStatus.Pending)
-            booking.Status = BookingStatus.Active;
 
         await _sessions.AddAsync(session, ct);
         await _sessions.SaveChangesAsync(ct);
