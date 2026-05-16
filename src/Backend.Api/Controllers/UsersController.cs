@@ -86,6 +86,14 @@ public class UsersController : ControllerBase
         return Ok(ApiResponse.Ok("Đổi số điện thoại thành công."));
     }
 
+    [HttpGet("me/devices")]
+    public async Task<IActionResult> GetMyDevices(CancellationToken ct)
+    {
+        var userId = GetUserId();
+        var devices = await _notifications.GetMyDevicesAsync(userId, ct);
+        return Ok(ApiResponse.Ok(devices));
+    }
+
     [HttpPost("me/devices")]
     public async Task<IActionResult> BindDevice(BindDeviceDto req, CancellationToken ct)
     {

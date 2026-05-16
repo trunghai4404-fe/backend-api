@@ -81,6 +81,7 @@ DTOs/
  Telemetry/TelemetryDtos.cs
  Users/
   BindDeviceDto.cs
+  UserDeviceDto.cs
   UserProfileDtos.cs
  Vehicles/VehicleDtos.cs
  Wallets/WalletDtos.cs

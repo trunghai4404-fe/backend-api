@@ -5,10 +5,17 @@ namespace Backend.Infrastructure.Notifications;
 
 public class FirebasePushNotificationService : IPushNotificationService
 {
+    public FirebasePushNotificationService()
+    {
+    }
+
     public async Task SendPushAsync(IEnumerable<string> tokens, string title, string body, string? type, string? dataPayload)
     {
-        var tokenList = tokens.ToList();
-        if (!tokenList.Any()) return;
+        var tokenList = tokens.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct().ToList();
+        if (!tokenList.Any())
+        {
+            return;
+        }
 
         var dataDict = new Dictionary<string, string>();
         if (!string.IsNullOrEmpty(type))
@@ -33,14 +40,25 @@ public class FirebasePushNotificationService : IPushNotificationService
 
         try
         {
-            // Send to multiple devices
+            if (FirebaseMessaging.DefaultInstance == null)
+            {
+                return;
+            }
+
             var response = await FirebaseMessaging.DefaultInstance.SendEachForMulticastAsync(message);
-            // We could log failures here: response.Responses.Where(r => !r.IsSuccess)...
+            if (response == null)
+            {
+                return;
+            }
+
+            if (response.FailureCount > 0)
+            {
+                // ignore failures silently
+            }
         }
-        catch (Exception ex)
+        catch
         {
-            // Handle or log error
-            Console.WriteLine($"Firebase push failed: {ex.Message}");
+            // ignore exceptions silently
         }
     }
 }

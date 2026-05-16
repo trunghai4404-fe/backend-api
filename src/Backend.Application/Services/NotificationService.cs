@@ -89,6 +89,17 @@ public class NotificationService
         return _notifications.GetUnreadCountAsync(userId, ct);
     }
 
+    public async Task<IReadOnlyList<Backend.Application.DTOs.Users.UserDeviceDto>> GetMyDevicesAsync(Guid userId, CancellationToken ct)
+    {
+        var devices = await _userDevices.GetByUserIdAsync(userId, ct);
+        return devices.Select(x => new Backend.Application.DTOs.Users.UserDeviceDto(
+            x.FcmToken,
+            x.DeviceName,
+            x.DeviceOs,
+            x.LastUsedAt
+        )).ToList();
+    }
+
     public async Task MarkAsReadAsync(Guid userId, Guid notificationId, CancellationToken ct)
     {
         var notif = await _notifications.FindByIdAsync(notificationId, ct);

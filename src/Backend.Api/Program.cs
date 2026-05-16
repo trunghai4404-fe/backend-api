@@ -27,14 +27,33 @@ using Backend.Infrastructure.Notifications;
 
 var builder = WebApplication.CreateBuilder(args);
 
-var firebaseConfigPath = Path.Combine(Directory.GetCurrentDirectory(), "firebase-service-account.json");
-if (File.Exists(firebaseConfigPath) && FirebaseApp.DefaultInstance == null)
+var firebaseConfigPath = builder.Configuration["Firebase:ServiceAccountPath"]
+    ?? Path.Combine(AppContext.BaseDirectory, "firebase-service-account.json");
+
+if (File.Exists(firebaseConfigPath))
 {
-    FirebaseApp.Create(new AppOptions
+    try
     {
-        Credential = GoogleCredential.FromFile(firebaseConfigPath)
-    });
+        if (FirebaseApp.DefaultInstance == null)
+        {
+            FirebaseApp.Create(new AppOptions
+            {
+                Credential = GoogleCredential.FromFile(firebaseConfigPath)
+            });
+            Console.WriteLine($"Firebase initialized using service account: {firebaseConfigPath}");
+        }
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine($"Failed to initialize FirebaseApp from '{firebaseConfigPath}': {ex.Message}");
+    }
 }
+else
+{
+    Console.WriteLine($"Firebase service account file not found: {firebaseConfigPath}");
+    Console.WriteLine($"Expected file to be copied into the output folder of Backend.Api.");
+}
+
 builder.Services.Configure<MqttOptions>(builder.Configuration.GetSection("Mqtt"));
 
 builder.Services.AddSignalR();
