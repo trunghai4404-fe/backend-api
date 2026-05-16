@@ -41,28 +41,37 @@ public class ChargingSessionService
         var charger = await _chargers.FindByIdAsync(req.ChargerId, ct)
             ?? throw new InvalidOperationException("Charger không tồn tại.");
 
-        Booking? booking = null;
-        if (charger.Status == ChargerStatus.RESERVED)
+        // If the current user has an active/pending booking for this charger, prefer it
+        // and allow starting the session without requiring a QR code.
+        var booking = await _bookings.GetActiveBookingForUserAndChargerAsync(userId, charger.Id, ct);
+        if (booking != null)
         {
-            booking = await _bookings.GetActiveBookingForUserAndChargerAsync(userId, charger.Id, ct);
-            if (booking == null)
-                throw new InvalidOperationException("Trụ sạc đang được giữ chỗ cho người dùng khác.");
-
             if (booking.Status != BookingStatus.Active)
                 throw new InvalidOperationException("Vui lòng quét mã QR tại trụ sạc trước khi bắt đầu phiên sạc đã đặt.");
-        }
-        else if (charger.Status != ChargerStatus.AVAILABLE)
-        {
-            throw new InvalidOperationException("Charger không sẵn sàng.");
+            // User has an active booking for this charger, allow start.
         }
         else
         {
-            var qrResult = _qrTokenService.Validate(req.QrCodeData ?? string.Empty);
-            if (!qrResult.IsValid)
-                throw new InvalidOperationException(qrResult.ErrorMessage ?? "Mã QR không hợp lệ hoặc đã hết hạn.");
+            if (charger.Status == ChargerStatus.RESERVED)
+            {
+                throw new InvalidOperationException("Trụ sạc đang được giữ chỗ cho người dùng khác.");
+            }
 
-            if (!string.Equals(qrResult.ChargerCode, charger.ChargerCode, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("Mã QR không thuộc trụ sạc đang được chọn.");
+            if (charger.Status != ChargerStatus.AVAILABLE)
+            {
+                throw new InvalidOperationException("Charger không sẵn sàng.");
+            }
+
+            // If client didn't send a QR and charger is AVAILABLE, allow starting without QR.
+            if (!string.IsNullOrWhiteSpace(req.QrCodeData))
+            {
+                var qrResult = _qrTokenService.Validate(req.QrCodeData);
+                if (!qrResult.IsValid)
+                    throw new InvalidOperationException(qrResult.ErrorMessage ?? "Mã QR không hợp lệ hoặc đã hết hạn.");
+
+                if (!string.Equals(qrResult.ChargerCode, charger.ChargerCode, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("Mã QR không thuộc trụ sạc đang được chọn.");
+            }
         }
 
         if (req.TargetAmount != 0 && req.TargetAmount < 100000)
