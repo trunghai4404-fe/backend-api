@@ -38,6 +38,21 @@ public class WalletRepository : IWalletRepository
         await _db.WalletTransactions.AddAsync(transaction, ct);
     }
 
+    public async Task<WalletTransaction?> FindInvoicePaymentTransactionAsync(Guid userId, Guid invoiceId, CancellationToken ct)
+    {
+        var referenceId = "INV-" + invoiceId.ToString("N");
+
+        return await (
+            from wallet in _db.Wallets
+            join transaction in _db.WalletTransactions on wallet.Id equals transaction.WalletId
+            where wallet.UserId == userId
+                && transaction.TxType == WalletTxType.PAYMENT
+                && transaction.ReferenceId == referenceId
+            orderby transaction.CreatedAt descending
+            select transaction
+        ).FirstOrDefaultAsync(ct);
+    }
+
     public async Task<(IReadOnlyList<WalletTransaction> items, long total)> GetTransactionsAsync(Guid walletId, int page, int pageSize, CancellationToken ct)
     {
         var query = _db.WalletTransactions.Where(t => t.WalletId == walletId);

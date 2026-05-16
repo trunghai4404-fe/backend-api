@@ -26,6 +26,17 @@ public interface IBookingRepository
     Task<Booking?> GetActiveBookingForUserAndChargerAsync(Guid userId, Guid chargerId, CancellationToken ct);
 
     /// <summary>
+    /// Gets the booking that most likely belongs to a finished charging session.
+    /// Completed bookings are included because booking status changes after invoice creation.
+    /// </summary>
+    Task<Booking?> FindRelevantForSessionAsync(
+        Guid userId,
+        Guid chargerId,
+        DateTime? sessionStartAt,
+        DateTime? sessionEndAt,
+        CancellationToken ct);
+
+    /// <summary>
     /// Gets all expired pending bookings for timeout processing.
     /// </summary>
     Task<IReadOnlyList<Booking>> GetExpiredPendingBookingsAsync(CancellationToken ct);

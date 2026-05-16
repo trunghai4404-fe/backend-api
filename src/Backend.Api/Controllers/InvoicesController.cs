@@ -33,19 +33,40 @@ public class InvoicesController : ControllerBase
         return Ok(ApiResponse.Ok(res));
     }
 
+    // [HttpGet("{id:guid}")]
+    // public async Task<IActionResult> Get(Guid id, CancellationToken ct)
+    // {
+    //     var res = await _invoices.GetInvoiceByIdAsync(id, ct);
+    //     if (res == null) return NotFound(ApiResponse.Fail("Invoice không tồn tại.", "NOT_FOUND"));
+
+    //     var userId = GetUserId();
+    //     if (res.User.Id != userId)
+    //     {
+    //         return StatusCode(StatusCodes.Status403Forbidden, ApiResponse.Fail("Bạn không có quyền truy cập hóa đơn này.", "FORBIDDEN"));
+    //     }
+
+    //     return Ok(ApiResponse.Ok(res));
+    // }
+
+    /// <summary>Lấy chi tiết hóa đơn với toàn bộ thông tin phiên sạc, thanh toán, booking</summary>
     [HttpGet("{id:guid}")]
-    public async Task<IActionResult> Get(Guid id, CancellationToken ct)
+    public async Task<IActionResult> GetDetail(Guid id, CancellationToken ct)
     {
-        var res = await _invoices.GetInvoiceByIdAsync(id, ct);
-        if (res == null) return NotFound(ApiResponse.Fail("Invoice không tồn tại.", "NOT_FOUND"));
-
-        var userId = GetUserId();
-        if (res.User.Id != userId)
+        try
         {
-            return StatusCode(StatusCodes.Status403Forbidden, ApiResponse.Fail("Bạn không có quyền truy cập hóa đơn này.", "FORBIDDEN"));
-        }
+            var res = await _invoices.GetInvoiceDetailAsync(id, ct);
+            var userId = GetUserId();
+            if (res.User.UserId != userId)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, ApiResponse.Fail("Bạn không có quyền truy cập hóa đơn này.", "FORBIDDEN"));
+            }
 
-        return Ok(ApiResponse.Ok(res));
+            return Ok(ApiResponse.Ok(res));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return NotFound(ApiResponse.Fail(ex.Message, "NOT_FOUND"));
+        }
     }
 
     [HttpPost("{id:guid}/pay")]

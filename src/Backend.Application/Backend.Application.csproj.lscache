@@ -72,6 +72,7 @@ DTOs/
  Command/CommandDtos.cs
  Common/ApiResponse.cs
  Invoice/
+  InvoiceDetailDtos.cs
   InvoiceDtos.cs
   PayInvoiceRequest.cs
  Mqtt/MqttMessages.cs

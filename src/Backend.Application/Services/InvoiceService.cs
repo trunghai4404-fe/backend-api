@@ -1,4 +1,6 @@
 using Backend.Application.DTOs.Invoice;
+using Backend.Application.DTOs.Payment;
+using Backend.Application.DTOs.Users;
 using Backend.Application.Interfaces;
 using Backend.Domain.Enums;
 
@@ -12,6 +14,9 @@ public class InvoiceService
     private readonly IVnPayService _vnPayService;
     private readonly IPaymentTransactionRepository _paymentRepo;
     private readonly IUserRepository _userRepo;
+    private readonly IChargerRepository _chargerRepo;
+    private readonly IStationRepository _stationRepo;
+    private readonly IBookingRepository _bookingRepo;
 
     public InvoiceService(
         IInvoiceRepository invoiceRepo,
@@ -19,7 +24,10 @@ public class InvoiceService
         IChargingSessionRepository sessionRepo,
         IVnPayService vnPayService,
         IPaymentTransactionRepository paymentRepo,
-        IUserRepository userRepo)
+        IUserRepository userRepo,
+        IChargerRepository chargerRepo,
+        IStationRepository stationRepo,
+        IBookingRepository bookingRepo)
     {
         _invoiceRepo = invoiceRepo;
         _walletRepo = walletRepo;
@@ -27,6 +35,9 @@ public class InvoiceService
         _vnPayService = vnPayService;
         _paymentRepo = paymentRepo;
         _userRepo = userRepo;
+        _chargerRepo = chargerRepo;
+        _stationRepo = stationRepo;
+        _bookingRepo = bookingRepo;
     }
 
     public async Task<InvoiceResponse?> GetInvoiceByIdAsync(Guid id, CancellationToken ct)
@@ -57,7 +68,7 @@ public class InvoiceService
         return new PagedResult<InvoiceResponse>(page, pageSize, total, items);
     }
 
-    public async Task<Backend.Application.DTOs.Payment.PaymentResponse> PayInvoiceVnPayAsync(Guid userId, Guid invoiceId, string clientIpAddress, CancellationToken ct)
+    public async Task<PaymentResponse> PayInvoiceVnPayAsync(Guid userId, Guid invoiceId, string clientIpAddress, CancellationToken ct)
     {
         var invoice = await _invoiceRepo.FindByIdAsync(invoiceId, ct)
             ?? throw new InvalidOperationException("Hóa đơn không tồn tại.");
@@ -84,7 +95,7 @@ public class InvoiceService
 
         string paymentUrl = _vnPayService.CreatePaymentUrl(transaction, clientIpAddress);
 
-        return new Backend.Application.DTOs.Payment.PaymentResponse(
+        return new PaymentResponse(
             Success: true,
             Message: "Tạo link thanh toán hóa đơn VNPay thành công",
             PaymentUrl: paymentUrl,
@@ -140,7 +151,7 @@ public class InvoiceService
     private async Task<InvoiceResponse> MapToResponseAsync(Domain.Entities.Invoice invoice, CancellationToken ct)
     {
         var user = await _userRepo.FindByIdAsync(invoice.UserId, ct);
-        var userDto = user != null ? new Backend.Application.DTOs.Users.UserMeResponse(
+        var userDto = user != null ? new UserMeResponse(
             user.Id,
             user.Phone,
             user.Email,
@@ -162,6 +173,206 @@ public class InvoiceService
             invoice.CreatedAt,
             invoice.UpdatedAt
         );
+    }
+
+    public async Task<InvoiceDetailResponse> GetInvoiceDetailAsync(Guid invoiceId, CancellationToken ct)
+    {
+        var invoice = await _invoiceRepo.FindByIdAsync(invoiceId, ct)
+            ?? throw new InvalidOperationException("Hóa đơn không tồn tại.");
+
+        var session = await _sessionRepo.FindByIdAsync(invoice.SessionId, ct)
+            ?? throw new InvalidOperationException("Phiên sạc không tồn tại.");
+
+        var charger = await _chargerRepo.FindByIdAsync(session.ChargerId, ct)
+            ?? throw new InvalidOperationException("Trụ sạc không tồn tại.");
+
+        var station = await _stationRepo.FindByIdAsync(charger.StationId, ct)
+            ?? throw new InvalidOperationException("Trạm sạc không tồn tại.");
+
+        var user = await _userRepo.FindByIdAsync(invoice.UserId, ct)
+            ?? throw new InvalidOperationException("Người dùng không tồn tại.");
+
+        var gatewayPayment = await _paymentRepo.FindByInvoiceIdAsync(invoice.Id, ct);
+        var walletPayment = await _walletRepo.FindInvoicePaymentTransactionAsync(invoice.UserId, invoice.Id, ct);
+        var booking = await _bookingRepo.FindRelevantForSessionAsync(
+            invoice.UserId,
+            session.ChargerId,
+            session.StartAt,
+            session.EndAt,
+            ct);
+
+        TimeSpan? duration = null;
+        if (session.EndAt.HasValue && session.StartAt.HasValue)
+        {
+            duration = session.EndAt.Value - session.StartAt.Value;
+        }
+
+        var userDetail = new UserDetailForInvoice(
+            user.Id,
+            user.FullName,
+            user.Email,
+            user.Phone,
+            user.IsVerified,
+            user.IsActive,
+            user.LastLoginAt,
+            user.VehicleModelId
+        );
+
+        var stationDetail = new StationDetailForInvoice(
+            station.Id,
+            station.Name,
+            station.Address,
+            station.Lat,
+            station.Lng,
+            station.Status,
+            station.CreatedAt,
+            station.UpdatedAt
+        );
+
+        var sessionDetail = new ChargingSessionDetail(
+            session.Id,
+            session.UserId,
+            session.State,
+            session.StartAt,
+            session.EndAt,
+            session.EnergyKwh,
+            session.Cost,
+            session.Currency,
+            session.TargetAmount,
+            duration,
+            session.CreatedAt,
+            session.UpdatedAt,
+            charger.Id,
+            charger.ChargerCode,
+            charger.DisplayName,
+            charger.Status,
+            charger.MaxPowerW,
+            charger.PricePerKwh,
+            charger.LastSeenAt,
+            stationDetail
+        );
+
+        BookingDetailForInvoice? bookingDetail = null;
+        if (booking != null)
+        {
+            bookingDetail = new BookingDetailForInvoice(
+                booking.Id,
+                booking.BookingCode,
+                booking.Status,
+                booking.StartTime,
+                booking.ExpiryTime,
+                booking.BookingFee,
+                booking.DistanceKm,
+                booking.CreatedAt,
+                booking.UpdatedAt
+            );
+        }
+
+        var paymentDetail = BuildPaymentDetail(invoice, gatewayPayment, walletPayment, bookingDetail);
+
+        return new InvoiceDetailResponse(
+            invoice.Id,
+            $"INV-{invoice.Id.ToString("N")[..8].ToUpper()}",
+            invoice.Amount,
+            invoice.Currency,
+            invoice.Status,
+            invoice.PaidAt,
+            invoice.CreatedAt,
+            invoice.UpdatedAt,
+            userDetail,
+            sessionDetail,
+            paymentDetail,
+            bookingDetail,
+            bookingDetail?.BookingFee ?? 0m,
+            bookingDetail?.BookingCode,
+            bookingDetail?.DistanceKm
+        );
+    }
+
+    private static PaymentDetail? BuildPaymentDetail(
+        Domain.Entities.Invoice invoice,
+        Domain.Entities.PaymentTransaction? gatewayPayment,
+        Domain.Entities.WalletTransaction? walletPayment,
+        BookingDetailForInvoice? booking)
+    {
+        if (gatewayPayment != null && (gatewayPayment.Status == PaymentStatus.SUCCESS || walletPayment == null))
+        {
+            return new PaymentDetail(
+                gatewayPayment.Id,
+                gatewayPayment.Provider,
+                gatewayPayment.Status,
+                gatewayPayment.Type,
+                gatewayPayment.Amount,
+                gatewayPayment.Currency,
+                gatewayPayment.ProviderTransactionId,
+                gatewayPayment.TargetId?.ToString(),
+                gatewayPayment.CreatedAt,
+                gatewayPayment.UpdatedAt,
+                gatewayPayment.Description ?? string.Empty
+            );
+        }
+
+        if (walletPayment != null)
+        {
+            return new PaymentDetail(
+                walletPayment.Id,
+                "WALLET",
+                PaymentStatus.SUCCESS,
+                PaymentType.INVOICE_PAYMENT,
+                Math.Abs(walletPayment.Amount),
+                invoice.Currency,
+                null,
+                walletPayment.ReferenceId,
+                walletPayment.CreatedAt,
+                walletPayment.UpdatedAt,
+                walletPayment.Description ?? string.Empty
+            );
+        }
+
+        if (invoice.Status == InvoiceStatus.PAID && invoice.Amount == 0m && booking != null)
+        {
+            return new PaymentDetail(
+                null,
+                "BOOKING_FEE",
+                PaymentStatus.SUCCESS,
+                PaymentType.INVOICE_PAYMENT,
+                0m,
+                invoice.Currency,
+                null,
+                booking.BookingCode,
+                invoice.PaidAt.HasValue ? ToUtcOffset(invoice.PaidAt.Value) : invoice.UpdatedAt,
+                invoice.UpdatedAt,
+                "Hoa don duoc tat toan bang phi booking da khau tru."
+            );
+        }
+
+        if (invoice.Status == InvoiceStatus.UNPAID)
+        {
+            return new PaymentDetail(
+                null,
+                "UNPAID",
+                PaymentStatus.PENDING,
+                PaymentType.INVOICE_PAYMENT,
+                invoice.Amount,
+                invoice.Currency,
+                null,
+                null,
+                null,
+                invoice.UpdatedAt,
+                "Hoa don chua duoc thanh toan."
+            );
+        }
+
+        return null;
+    }
+
+    private static DateTimeOffset ToUtcOffset(DateTime value)
+    {
+        var utcValue = value.Kind == DateTimeKind.Utc
+            ? value
+            : DateTime.SpecifyKind(value, DateTimeKind.Utc);
+
+        return new DateTimeOffset(utcValue);
     }
 
     public async Task DeleteAsync(Guid invoiceId, CancellationToken ct)

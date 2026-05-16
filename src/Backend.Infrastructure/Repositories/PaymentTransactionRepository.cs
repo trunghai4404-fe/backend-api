@@ -24,6 +24,14 @@ public class PaymentTransactionRepository : IPaymentTransactionRepository
         return _db.PaymentTransactions.FirstOrDefaultAsync(x => x.ProviderTransactionId == providerTxId, ct);
     }
 
+    public Task<PaymentTransaction?> FindByInvoiceIdAsync(Guid invoiceId, CancellationToken ct)
+    {
+        return _db.PaymentTransactions
+            .Where(x => x.TargetId == invoiceId)
+            .OrderByDescending(x => x.CreatedAt)
+            .FirstOrDefaultAsync(ct);
+    }
+
     public async Task AddAsync(PaymentTransaction transaction, CancellationToken ct)
     {
         await _db.PaymentTransactions.AddAsync(transaction, ct);
