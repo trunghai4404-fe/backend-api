@@ -49,8 +49,8 @@ public class VnPayService : IVnPayService
         vnpay.AddRequestData("vnp_Locale", _config.Locale);
 
         var orderInfoPrefix = transaction.Type == PaymentType.INVOICE_PAYMENT
-            ? "Thanh toan hoa don MS:"
-            : "Thanh toan nap tien MS:";
+            ? "Thanh toán hóa đơn MS:"
+            : "Thanh toán nạp tiền MS:";
 
         vnpay.AddRequestData("vnp_OrderInfo", orderInfoPrefix + transaction.Id.ToString("N"));
         vnpay.AddRequestData("vnp_OrderType", "other");
@@ -184,11 +184,11 @@ public class VnPayService : IVnPayService
                             Amount = -transaction.Amount,
                             TxType = WalletTxType.PAYMENT,
                             ReferenceId = "INV-" + invoice.Id.ToString("N"),
-                            Description = "Thanh toan hoa don qua VNPay TxnId:" + vnp_TransactionNo
+                            Description = "Thanh toán hóa đơn qua VNPay"
                         }, ct);
 
-                        notificationTitle = "Thanh toan hoa don thanh cong";
-                        notificationBody = $"Ban da thanh toan thanh cong {transaction.Amount:N0} VND cho hoa don sac dien qua VNPAY.";
+                        notificationTitle = "Thanh toán hóa đơn thành công";
+                        notificationBody = $"Bạn đã thanh toán thành công {transaction.Amount:N0} đ cho hóa đơn sạc qua VNPay.";
                     }
                 }
             }

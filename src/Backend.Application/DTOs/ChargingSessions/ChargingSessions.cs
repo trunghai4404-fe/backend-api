@@ -33,6 +33,98 @@ public record SessionDetailResponse(
     Guid? InvoiceId
 );
 
+public record ChargingSessionDetailResponse(
+    Guid Id,
+    SessionState State,
+    DateTime? StartAt,
+    DateTime? EndAt,
+    TimeSpan? Duration,
+    decimal EnergyKwh,
+    decimal Cost,
+    decimal? TargetAmount,
+    string Currency,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? UpdatedAt,
+    SessionUserDetail User,
+    SessionChargerDetail Charger,
+    SessionInvoiceDetail? Invoice,
+    SessionPaymentDetail? Payment,
+    SessionBookingDetail? Booking
+);
+
+public record SessionUserDetail(
+    Guid UserId,
+    string? FullName,
+    string? Email,
+    string? Phone,
+    bool IsVerified,
+    bool IsActive,
+    DateTimeOffset? LastLoginAt,
+    Guid? VehicleModelId,
+    string[] Roles
+);
+
+public record SessionChargerDetail(
+    Guid ChargerId,
+    Guid StationId,
+    string ChargerCode,
+    string? DisplayName,
+    ChargerStatus Status,
+    int MaxPowerW,
+    decimal PricePerKwh,
+    DateTime? LastSeenAt,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? UpdatedAt,
+    SessionStationDetail? Station
+);
+
+public record SessionStationDetail(
+    Guid StationId,
+    string StationName,
+    string StationAddress,
+    decimal? Lat,
+    decimal? Lng,
+    StationStatus Status,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? UpdatedAt
+);
+
+public record SessionInvoiceDetail(
+    Guid InvoiceId,
+    decimal Amount,
+    string Currency,
+    InvoiceStatus Status,
+    DateTime? PaidAt,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? UpdatedAt
+);
+
+public record SessionPaymentDetail(
+    Guid? TransactionId,
+    string PaymentMethod,
+    PaymentStatus PaymentStatus,
+    PaymentType? PaymentType,
+    decimal Amount,
+    string Currency,
+    string? ProviderTransactionId,
+    string? ReferenceId,
+    DateTimeOffset? TransactionDate,
+    DateTimeOffset? TransactionUpdatedAt,
+    string Description
+);
+
+public record SessionBookingDetail(
+    Guid BookingId,
+    string BookingCode,
+    BookingStatus Status,
+    DateTime StartTime,
+    DateTime ExpiryTime,
+    decimal BookingFee,
+    double DistanceKm,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? UpdatedAt
+);
+
 public record PagedResult<T>(
     int Page,
     int PageSize,

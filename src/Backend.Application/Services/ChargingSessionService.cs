@@ -13,6 +13,8 @@ public class ChargingSessionService
     private readonly ICurrentUserService _currentUsers;
     private readonly IWalletRepository _wallets;
     private readonly IBookingRepository _bookings;
+    private readonly IUserRepository _users;
+    private readonly IPaymentTransactionRepository _payments;
     private readonly ChargerQrTokenService _qrTokenService;
 
     public ChargingSessionService(
@@ -22,6 +24,8 @@ public class ChargingSessionService
         ICurrentUserService currentUsers,
         IWalletRepository wallets,
         IBookingRepository bookings,
+        IUserRepository users,
+        IPaymentTransactionRepository payments,
         ChargerQrTokenService qrTokenService)
     {
         _sessions = sessions;
@@ -30,6 +34,8 @@ public class ChargingSessionService
         _currentUsers = currentUsers;
         _wallets = wallets;
         _bookings = bookings;
+        _users = users;
+        _payments = payments;
         _qrTokenService = qrTokenService;
     }
 
@@ -158,13 +164,34 @@ public class ChargingSessionService
         return new SessionListWithTotalsResponse(page, pageSize, total, totalEnergyKwh, totalPaidAmount, items);
     }
 
-    public async Task<SessionDetailResponse?> GetByIdAsync(Guid id, CancellationToken ct)
+    public async Task<ChargingSessionDetailResponse?> GetByIdAsync(Guid id, CancellationToken ct)
     {
-        var s = await _sessions.FindByIdAsync(id, ct);
-        if (s == null) return null;
+        var session = await _sessions.FindByIdAsync(id, ct);
+        if (session == null) return null;
 
-        var inv = await _invoices.FindBySessionIdAsync(id, ct);
-        return ToDetail(s, inv?.Id);
+        var user = await _users.FindByIdAsync(session.UserId, ct)
+            ?? throw new InvalidOperationException("Nguoi dung khong ton tai.");
+
+        var charger = session.Charger ?? await _chargers.FindByIdAsync(session.ChargerId, ct)
+            ?? throw new InvalidOperationException("Tru sac khong ton tai.");
+
+        if (charger.Station == null)
+        {
+            charger = await _chargers.FindByIdAsync(session.ChargerId, ct)
+                ?? throw new InvalidOperationException("Tru sac khong ton tai.");
+        }
+
+        var invoice = await _invoices.FindBySessionIdAsync(id, ct);
+        var gatewayPayment = invoice == null ? null : await _payments.FindByInvoiceIdAsync(invoice.Id, ct);
+        var walletPayment = invoice == null ? null : await _wallets.FindInvoicePaymentTransactionAsync(session.UserId, invoice.Id, ct);
+        var booking = await _bookings.FindRelevantForSessionAsync(
+            session.UserId,
+            session.ChargerId,
+            session.StartAt,
+            session.EndAt,
+            ct);
+
+        return await ToDetailedResponseAsync(session, user, charger, invoice, gatewayPayment, walletPayment, booking, ct);
     }
 
     public async Task<SessionStateSummary> GetStateSummaryAsync(CancellationToken ct)
@@ -191,6 +218,202 @@ public class ChargingSessionService
             throw new InvalidOperationException("Không thể xóa phiên sạc đang hoạt động.");
 
         await _sessions.DeleteAsync(id, ct);
+    }
+
+    private async Task<ChargingSessionDetailResponse> ToDetailedResponseAsync(
+        ChargingSession session,
+        User user,
+        Charger charger,
+        Invoice? invoice,
+        PaymentTransaction? gatewayPayment,
+        WalletTransaction? walletPayment,
+        Booking? booking,
+        CancellationToken ct)
+    {
+        var roles = await _users.GetUserRolesAsync(user.Id, ct);
+        var station = charger.Station;
+
+        var userDetail = new SessionUserDetail(
+            user.Id,
+            user.FullName,
+            user.Email,
+            user.Phone,
+            user.IsVerified,
+            user.IsActive,
+            user.LastLoginAt,
+            user.VehicleModelId,
+            roles
+        );
+
+        var stationDetail = station == null
+            ? null
+            : new SessionStationDetail(
+                station.Id,
+                station.Name,
+                station.Address,
+                station.Lat,
+                station.Lng,
+                station.Status,
+                station.CreatedAt,
+                station.UpdatedAt
+            );
+
+        var chargerDetail = new SessionChargerDetail(
+            charger.Id,
+            charger.StationId,
+            charger.ChargerCode,
+            charger.DisplayName,
+            charger.Status,
+            charger.MaxPowerW,
+            charger.PricePerKwh,
+            charger.LastSeenAt,
+            charger.CreatedAt,
+            charger.UpdatedAt,
+            stationDetail
+        );
+
+        var invoiceDetail = invoice == null
+            ? null
+            : new SessionInvoiceDetail(
+                invoice.Id,
+                invoice.Amount,
+                invoice.Currency,
+                invoice.Status,
+                invoice.PaidAt,
+                invoice.CreatedAt,
+                invoice.UpdatedAt
+            );
+
+        var bookingDetail = booking == null
+            ? null
+            : new SessionBookingDetail(
+                booking.Id,
+                booking.BookingCode,
+                booking.Status,
+                booking.StartTime,
+                booking.ExpiryTime,
+                booking.BookingFee,
+                booking.DistanceKm,
+                booking.CreatedAt,
+                booking.UpdatedAt
+            );
+
+        return new ChargingSessionDetailResponse(
+            session.Id,
+            session.State,
+            session.StartAt,
+            session.EndAt,
+            GetDuration(session),
+            session.EnergyKwh,
+            session.Cost,
+            session.TargetAmount,
+            session.Currency,
+            session.CreatedAt,
+            session.UpdatedAt,
+            userDetail,
+            chargerDetail,
+            invoiceDetail,
+            BuildPaymentDetail(invoice, gatewayPayment, walletPayment, bookingDetail),
+            bookingDetail
+        );
+    }
+
+    private static TimeSpan? GetDuration(ChargingSession session)
+    {
+        return session.StartAt.HasValue && session.EndAt.HasValue
+            ? session.EndAt.Value - session.StartAt.Value
+            : null;
+    }
+
+    private static SessionPaymentDetail? BuildPaymentDetail(
+        Invoice? invoice,
+        PaymentTransaction? gatewayPayment,
+        WalletTransaction? walletPayment,
+        SessionBookingDetail? booking)
+    {
+        if (gatewayPayment != null && (gatewayPayment.Status == PaymentStatus.SUCCESS || walletPayment == null))
+        {
+            return new SessionPaymentDetail(
+                gatewayPayment.Id,
+                gatewayPayment.Provider,
+                gatewayPayment.Status,
+                gatewayPayment.Type,
+                gatewayPayment.Amount,
+                gatewayPayment.Currency,
+                gatewayPayment.ProviderTransactionId,
+                gatewayPayment.TargetId?.ToString(),
+                gatewayPayment.CreatedAt,
+                gatewayPayment.UpdatedAt,
+                gatewayPayment.Description ?? string.Empty
+            );
+        }
+
+        if (invoice == null)
+        {
+            return null;
+        }
+
+        if (walletPayment != null)
+        {
+            return new SessionPaymentDetail(
+                walletPayment.Id,
+                "WALLET",
+                PaymentStatus.SUCCESS,
+                PaymentType.INVOICE_PAYMENT,
+                Math.Abs(walletPayment.Amount),
+                invoice.Currency,
+                null,
+                walletPayment.ReferenceId,
+                walletPayment.CreatedAt,
+                walletPayment.UpdatedAt,
+                walletPayment.Description ?? string.Empty
+            );
+        }
+
+        if (invoice.Status == InvoiceStatus.PAID && invoice.Amount == 0m && booking != null)
+        {
+            return new SessionPaymentDetail(
+                null,
+                "BOOKING_FEE",
+                PaymentStatus.SUCCESS,
+                PaymentType.INVOICE_PAYMENT,
+                0m,
+                invoice.Currency,
+                null,
+                booking.BookingCode,
+                invoice.PaidAt.HasValue ? ToUtcOffset(invoice.PaidAt.Value) : invoice.UpdatedAt,
+                invoice.UpdatedAt,
+                "Hoa don duoc tat toan bang phi booking da khau tru."
+            );
+        }
+
+        if (invoice.Status == InvoiceStatus.UNPAID)
+        {
+            return new SessionPaymentDetail(
+                null,
+                "UNPAID",
+                PaymentStatus.PENDING,
+                PaymentType.INVOICE_PAYMENT,
+                invoice.Amount,
+                invoice.Currency,
+                null,
+                null,
+                null,
+                invoice.UpdatedAt,
+                "Hoa don chua duoc thanh toan."
+            );
+        }
+
+        return null;
+    }
+
+    private static DateTimeOffset ToUtcOffset(DateTime value)
+    {
+        var utcValue = value.Kind == DateTimeKind.Utc
+            ? value
+            : DateTime.SpecifyKind(value, DateTimeKind.Utc);
+
+        return new DateTimeOffset(utcValue);
     }
 
     private static SessionDetailResponse ToDetail(ChargingSession s, Guid? invoiceId)
