@@ -17,6 +17,9 @@ public class InvoiceConfig : IEntityTypeConfiguration<Invoice>
         b.HasIndex(x => x.SessionId).IsUnique();
 
         b.Property(x => x.UserId).HasColumnName("user_id").IsRequired();
+        b.Property(x => x.OriginalAmount).HasColumnName("original_amount").HasColumnType("numeric(12,2)").IsRequired();
+        b.Property(x => x.DiscountAmount).HasColumnName("discount_amount").HasColumnType("numeric(12,2)").HasDefaultValue(0m);
+        b.Property(x => x.UserVoucherId).HasColumnName("user_voucher_id");
         b.Property(x => x.Amount).HasColumnName("amount").HasColumnType("numeric(12,2)").IsRequired();
         b.Property(x => x.Currency).HasColumnName("currency").HasMaxLength(10).HasDefaultValue("VND");
 
@@ -31,5 +34,10 @@ public class InvoiceConfig : IEntityTypeConfiguration<Invoice>
 
         b.Property(x => x.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz").HasDefaultValueSql("now()");
         b.Property(x => x.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamptz").HasDefaultValueSql("now()");
+
+        b.HasOne(x => x.AppliedUserVoucher)
+            .WithMany()
+            .HasForeignKey(x => x.UserVoucherId)
+            .OnDelete(DeleteBehavior.SetNull);
     }
 }

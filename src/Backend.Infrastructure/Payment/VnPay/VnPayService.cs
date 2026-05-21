@@ -16,6 +16,7 @@ public class VnPayService : IVnPayService
     private readonly IChargingSessionRepository _sessionRepo;
     private readonly ILogger<VnPayService> _logger;
     private readonly Backend.Application.Services.NotificationService _notifications;
+    private readonly Backend.Application.Services.LoyaltyService _loyalty;
 
     public VnPayService(
         IOptions<VnPayConfig> config,
@@ -24,7 +25,8 @@ public class VnPayService : IVnPayService
         IInvoiceRepository invoiceRepo,
         IChargingSessionRepository sessionRepo,
         ILogger<VnPayService> logger,
-        Backend.Application.Services.NotificationService notifications)
+        Backend.Application.Services.NotificationService notifications,
+        Backend.Application.Services.LoyaltyService loyalty)
     {
         _config = config.Value;
         _paymentRepo = paymentRepo;
@@ -33,6 +35,7 @@ public class VnPayService : IVnPayService
         _sessionRepo = sessionRepo;
         _logger = logger;
         _notifications = notifications;
+        _loyalty = loyalty;
     }
 
     public string CreatePaymentUrl(PaymentTransaction transaction, string clientIpAddress)
@@ -125,6 +128,12 @@ public class VnPayService : IVnPayService
                 transaction.TargetId.HasValue)
             {
                 await MarkPaidInvoiceSessionCompleteAsync(transaction.TargetId.Value, ct);
+                var paidInvoice = await _invoiceRepo.FindByIdAsync(transaction.TargetId.Value, ct);
+                if (paidInvoice != null)
+                {
+                    await _loyalty.MarkInvoiceVoucherUsedAsync(paidInvoice, ct);
+                    await _loyalty.AwardPointsForPaidInvoiceAsync(paidInvoice, ct);
+                }
                 await _sessionRepo.SaveChangesAsync(ct);
             }
 
@@ -135,6 +144,7 @@ public class VnPayService : IVnPayService
 
         string? notificationTitle = null;
         string? notificationBody = null;
+        Invoice? invoicePaidForPoints = null;
 
         if (vnp_ResponseCode == "00" && vnp_TransactionStatus == "00")
         {
@@ -190,6 +200,9 @@ public class VnPayService : IVnPayService
                         notificationTitle = "Thanh toán hóa đơn thành công";
                         notificationBody = $"Bạn đã thanh toán thành công {transaction.Amount:N0} đ cho hóa đơn sạc qua VNPay.";
                     }
+
+                    await _loyalty.MarkInvoiceVoucherUsedAsync(invoice, ct);
+                    invoicePaidForPoints = invoice;
                 }
             }
         }
@@ -200,6 +213,11 @@ public class VnPayService : IVnPayService
 
         await _paymentRepo.SaveChangesAsync(ct);
         await _walletRepo.SaveChangesAsync(ct);
+
+        if (invoicePaidForPoints != null)
+        {
+            await _loyalty.AwardPointsForPaidInvoiceAsync(invoicePaidForPoints, ct);
+        }
 
         if (notificationTitle != null && notificationBody != null)
         {

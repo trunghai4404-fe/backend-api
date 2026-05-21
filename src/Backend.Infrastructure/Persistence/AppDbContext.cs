@@ -29,6 +29,14 @@ public class AppDbContext : DbContext
     public DbSet<VehicleModel> VehicleModels => Set<VehicleModel>();
     public DbSet<UserDevice> UserDevices => Set<UserDevice>();
     public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<MembershipTier> MembershipTiers => Set<MembershipTier>();
+    public DbSet<UserMembership> UserMemberships => Set<UserMembership>();
+    public DbSet<PointTransaction> PointTransactions => Set<PointTransaction>();
+    public DbSet<VoucherTemplate> VoucherTemplates => Set<VoucherTemplate>();
+    public DbSet<UserVoucher> UserVouchers => Set<UserVoucher>();
+    public DbSet<VoucherCampaign> VoucherCampaigns => Set<VoucherCampaign>();
+    public DbSet<VoucherExchangeOption> VoucherExchangeOptions => Set<VoucherExchangeOption>();
+    public DbSet<VoucherRedemption> VoucherRedemptions => Set<VoucherRedemption>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

@@ -1,9 +1,12 @@
 using System.Security.Claims;
 using Backend.Application.DTOs.Common;
+using Backend.Application.DTOs.Invoice;
+using Backend.Application.DTOs.Loyalty;
 using Backend.Application.Services;
 using Backend.Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 namespace Backend.Api.Controllers;
 
@@ -70,12 +73,12 @@ public class InvoicesController : ControllerBase
     }
 
     [HttpPost("{id:guid}/pay")]
-    public async Task<IActionResult> Pay(Guid id, CancellationToken ct)
+    public async Task<IActionResult> Pay(Guid id, [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] PayInvoiceRequest? req, CancellationToken ct)
     {
         try
         {
             var userId = GetUserId();
-            var res = await _invoices.PayInvoiceAsync(userId, id, ct);
+            var res = await _invoices.PayInvoiceAsync(userId, id, req, ct);
             return Ok(ApiResponse.Ok(res, "Thanh toán hóa đơn thành công"));
         }
         catch (InvalidOperationException ex)
@@ -89,18 +92,36 @@ public class InvoicesController : ControllerBase
     }
 
     [HttpPost("{id:guid}/pay-vnpay")]
-    public async Task<IActionResult> PayVnPay(Guid id, CancellationToken ct)
+    public async Task<IActionResult> PayVnPay(Guid id, [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] PayInvoiceRequest? req, CancellationToken ct)
     {
         try
         {
             var userId = GetUserId();
             string ipAddress = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
-            var res = await _invoices.PayInvoiceVnPayAsync(userId, id, ipAddress, ct);
+            var res = await _invoices.PayInvoiceVnPayAsync(userId, id, req, ipAddress, ct);
             return Ok(ApiResponse.Ok(res));
         }
         catch (InvalidOperationException ex)
         {
             return BadRequest(ApiResponse.Fail(ex.Message, "VNPAY_ERROR"));
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, ApiResponse.Fail(ex.Message, "FORBIDDEN"));
+        }
+    }
+
+    [HttpPost("{id:guid}/apply-voucher")]
+    public async Task<IActionResult> PreviewVoucher(Guid id, [FromBody] ApplyVoucherRequest req, CancellationToken ct)
+    {
+        try
+        {
+            var res = await _invoices.PreviewVoucherAsync(GetUserId(), id, req, ct);
+            return Ok(ApiResponse.Ok(res));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ApiResponse.Fail(ex.Message, "VOUCHER_ERROR"));
         }
         catch (UnauthorizedAccessException ex)
         {

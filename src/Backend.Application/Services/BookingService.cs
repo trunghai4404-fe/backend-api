@@ -17,19 +17,22 @@ public class BookingService
     private readonly IWalletRepository _walletRepo;
     private readonly IUnitOfWork _uow;
     private readonly ChargerQrTokenService _qrTokenService;
+    private readonly LoyaltyService _loyalty;
 
     public BookingService(
         IBookingRepository bookingRepo,
         IChargerRepository chargerRepo,
         IWalletRepository walletRepo,
         IUnitOfWork uow,
-        ChargerQrTokenService qrTokenService)
+        ChargerQrTokenService qrTokenService,
+        LoyaltyService loyalty)
     {
         _bookingRepo = bookingRepo;
         _chargerRepo = chargerRepo;
         _walletRepo = walletRepo;
         _uow = uow;
         _qrTokenService = qrTokenService;
+        _loyalty = loyalty;
     }
 
     public async Task<BookingResponse> CreateBookingAsync(
@@ -58,7 +61,7 @@ public class BookingService
             req.UserLat, req.UserLng,
             (double)charger.Station.Lat.Value, (double)charger.Station.Lng.Value);
 
-        decimal bookingFee = BookingDepositAmount;
+        decimal bookingFee = await _loyalty.ApplyBookingMembershipDiscountAsync(userId, BookingDepositAmount, ct);
 
         var wallet = await _walletRepo.GetOrCreateByUserIdAsync(userId, ct);
         if (wallet.Balance < bookingFee)

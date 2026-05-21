@@ -466,6 +466,16 @@ namespace Backend.Infrastructure.Persistence.Migrations
                         .HasDefaultValue("VND")
                         .HasColumnName("currency");
 
+                    b.Property<decimal>("DiscountAmount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(12,2)")
+                        .HasDefaultValue(0m)
+                        .HasColumnName("discount_amount");
+
+                    b.Property<decimal>("OriginalAmount")
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("original_amount");
+
                     b.Property<DateTime?>("PaidAt")
                         .HasColumnType("timestamptz")
                         .HasColumnName("paid_at");
@@ -492,12 +502,162 @@ namespace Backend.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("user_id");
 
+                    b.Property<Guid?>("UserVoucherId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_voucher_id");
+
                     b.HasKey("Id");
 
                     b.HasIndex("SessionId")
                         .IsUnique();
 
+                    b.HasIndex("UserVoucherId");
+
                     b.ToTable("invoices", (string)null);
+                });
+
+            modelBuilder.Entity("Backend.Domain.Entities.MembershipTier", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("BenefitDescription")
+                        .HasColumnType("text")
+                        .HasColumnName("benefit_description");
+
+                    b.Property<decimal>("BookingDiscountPercent")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(5,2)")
+                        .HasDefaultValue(0m)
+                        .HasColumnName("booking_discount_percent");
+
+                    b.Property<decimal>("ChargingDiscountPercent")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(5,2)")
+                        .HasDefaultValue(0m)
+                        .HasColumnName("charging_discount_percent");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("code");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("is_active");
+
+                    b.Property<int>("Level")
+                        .HasColumnType("integer")
+                        .HasColumnName("level");
+
+                    b.Property<int>("MinLifetimePoints")
+                        .HasColumnType("integer")
+                        .HasColumnName("min_lifetime_points");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<decimal>("PointMultiplier")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(5,2)")
+                        .HasDefaultValue(1m)
+                        .HasColumnName("point_multiplier");
+
+                    b.Property<bool>("PriorityBooking")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("priority_booking");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique();
+
+                    b.HasIndex("Level")
+                        .IsUnique();
+
+                    b.ToTable("membership_tiers", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("11111111-1111-1111-1111-111111111111"),
+                            BenefitDescription = "Hang mac dinh",
+                            BookingDiscountPercent = 0m,
+                            ChargingDiscountPercent = 0m,
+                            Code = "BRONZE",
+                            CreatedAt = new DateTimeOffset(new DateTime(1970, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            IsActive = true,
+                            Level = 0,
+                            MinLifetimePoints = 0,
+                            Name = "Bronze",
+                            PointMultiplier = 1.00m,
+                            PriorityBooking = false
+                        },
+                        new
+                        {
+                            Id = new Guid("22222222-2222-2222-2222-222222222222"),
+                            BenefitDescription = "Tich diem nhanh hon va giam nhe phi dich vu",
+                            BookingDiscountPercent = 5m,
+                            ChargingDiscountPercent = 2m,
+                            Code = "SILVER",
+                            CreatedAt = new DateTimeOffset(new DateTime(1970, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            IsActive = true,
+                            Level = 1,
+                            MinLifetimePoints = 50000,
+                            Name = "Silver",
+                            PointMultiplier = 1.10m,
+                            PriorityBooking = false
+                        },
+                        new
+                        {
+                            Id = new Guid("33333333-3333-3333-3333-333333333333"),
+                            BenefitDescription = "Nhan diem x1.25, uu tien booking va giam phi tot hon",
+                            BookingDiscountPercent = 10m,
+                            ChargingDiscountPercent = 5m,
+                            Code = "GOLD",
+                            CreatedAt = new DateTimeOffset(new DateTime(1970, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            IsActive = true,
+                            Level = 2,
+                            MinLifetimePoints = 200000,
+                            Name = "Gold",
+                            PointMultiplier = 1.25m,
+                            PriorityBooking = true
+                        },
+                        new
+                        {
+                            Id = new Guid("44444444-4444-4444-4444-444444444444"),
+                            BenefitDescription = "Hang cao nhat voi uu dai diem, sac va booking",
+                            BookingDiscountPercent = 15m,
+                            ChargingDiscountPercent = 8m,
+                            Code = "PLATINUM",
+                            CreatedAt = new DateTimeOffset(new DateTime(1970, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            IsActive = true,
+                            Level = 3,
+                            MinLifetimePoints = 500000,
+                            Name = "Platinum",
+                            PointMultiplier = 1.50m,
+                            PriorityBooking = true
+                        });
                 });
 
             modelBuilder.Entity("Backend.Domain.Entities.Notification", b =>
@@ -668,6 +828,71 @@ namespace Backend.Infrastructure.Persistence.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("PaymentTransactions");
+                });
+
+            modelBuilder.Entity("Backend.Domain.Entities.PointTransaction", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("BalanceAfter")
+                        .HasColumnType("integer")
+                        .HasColumnName("balance_after");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("description");
+
+                    b.Property<DateTimeOffset?>("ExpiredAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("expired_at");
+
+                    b.Property<Guid>("MembershipId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("membership_id");
+
+                    b.Property<int>("Points")
+                        .HasColumnType("integer")
+                        .HasColumnName("points");
+
+                    b.Property<Guid?>("SourceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_id");
+
+                    b.Property<string>("SourceType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("source_type");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("type");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MembershipId");
+
+                    b.HasIndex("SourceType", "SourceId");
+
+                    b.HasIndex("UserId", "CreatedAt");
+
+                    b.ToTable("point_transactions", (string)null);
                 });
 
             modelBuilder.Entity("Backend.Domain.Entities.Station", b =>
@@ -843,6 +1068,73 @@ namespace Backend.Infrastructure.Persistence.Migrations
                     b.ToTable("user_devices", (string)null);
                 });
 
+            modelBuilder.Entity("Backend.Domain.Entities.UserMembership", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<int>("CurrentPoints")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("current_points");
+
+                    b.Property<int>("ExpiredPoints")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("expired_points");
+
+                    b.Property<DateTimeOffset?>("LastEarnedPointsAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("last_earned_points_at");
+
+                    b.Property<int>("LifetimePoints")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("lifetime_points");
+
+                    b.Property<int>("RedeemedPoints")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("redeemed_points");
+
+                    b.Property<DateTimeOffset?>("TierAchievedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("tier_achieved_at");
+
+                    b.Property<Guid>("TierId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tier_id");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TierId");
+
+                    b.HasIndex("UserId")
+                        .IsUnique();
+
+                    b.ToTable("user_memberships", (string)null);
+                });
+
             modelBuilder.Entity("Backend.Domain.Entities.UserRoleMap", b =>
                 {
                     b.Property<Guid>("UserId")
@@ -860,6 +1152,79 @@ namespace Backend.Infrastructure.Persistence.Migrations
                     b.HasKey("UserId", "Role");
 
                     b.ToTable("user_roles", (string)null);
+                });
+
+            modelBuilder.Entity("Backend.Domain.Entities.UserVoucher", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("CampaignId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("campaign_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<DateTimeOffset?>("ExpiredAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("expired_at");
+
+                    b.Property<Guid?>("InvoiceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("invoice_id");
+
+                    b.Property<string>("IssuedFrom")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("issued_from");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("status");
+
+                    b.Property<DateTimeOffset?>("UsedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("used_at");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<string>("VoucherCode")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("voucher_code");
+
+                    b.Property<Guid>("VoucherTemplateId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("voucher_template_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CampaignId");
+
+                    b.HasIndex("InvoiceId");
+
+                    b.HasIndex("VoucherCode");
+
+                    b.HasIndex("VoucherTemplateId");
+
+                    b.HasIndex("UserId", "Status");
+
+                    b.HasIndex("UserId", "VoucherCode")
+                        .IsUnique();
+
+                    b.ToTable("user_vouchers", (string)null);
                 });
 
             modelBuilder.Entity("Backend.Domain.Entities.VehicleModel", b =>
@@ -918,6 +1283,306 @@ namespace Backend.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("vehicle_models", (string)null);
+                });
+
+            modelBuilder.Entity("Backend.Domain.Entities.VoucherCampaign", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AudienceConfigJson")
+                        .HasColumnType("text")
+                        .HasColumnName("audience_config_json");
+
+                    b.Property<string>("AudienceType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("audience_type");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<DateTimeOffset?>("ExpiredAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("expired_at");
+
+                    b.Property<int>("IssuedCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("issued_count");
+
+                    b.Property<string>("IssuedFrom")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("issued_from");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("SharedVoucherCode")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("shared_voucher_code");
+
+                    b.Property<int>("SkippedCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("skipped_count");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("status");
+
+                    b.Property<int>("TotalTargetUsers")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("total_target_users");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("updated_at");
+
+                    b.Property<bool>("UseSharedCode")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("use_shared_code");
+
+                    b.Property<Guid>("VoucherTemplateId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("voucher_template_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("SharedVoucherCode");
+
+                    b.HasIndex("VoucherTemplateId");
+
+                    b.HasIndex("Status", "CreatedAt");
+
+                    b.ToTable("voucher_campaigns", (string)null);
+                });
+
+            modelBuilder.Entity("Backend.Domain.Entities.VoucherExchangeOption", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<DateTimeOffset?>("EndAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("end_at");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("is_active");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("name");
+
+                    b.Property<int>("PointsRequired")
+                        .HasColumnType("integer")
+                        .HasColumnName("points_required");
+
+                    b.Property<int?>("QuantityLimit")
+                        .HasColumnType("integer")
+                        .HasColumnName("quantity_limit");
+
+                    b.Property<int>("RedeemedCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("redeemed_count");
+
+                    b.Property<Guid?>("RequiredTierId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("required_tier_id");
+
+                    b.Property<DateTimeOffset?>("StartAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("start_at");
+
+                    b.Property<int>("ValidDays")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(30)
+                        .HasColumnName("valid_days");
+
+                    b.Property<Guid>("VoucherTemplateId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("voucher_template_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IsActive");
+
+                    b.HasIndex("RequiredTierId");
+
+                    b.HasIndex("VoucherTemplateId");
+
+                    b.ToTable("voucher_exchange_options", (string)null);
+                });
+
+            modelBuilder.Entity("Backend.Domain.Entities.VoucherRedemption", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ExchangeOptionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("exchange_option_id");
+
+                    b.Property<int>("PointsUsed")
+                        .HasColumnType("integer")
+                        .HasColumnName("points_used");
+
+                    b.Property<DateTimeOffset>("RedeemedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("redeemed_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<Guid?>("UserVoucherId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_voucher_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExchangeOptionId");
+
+                    b.HasIndex("UserVoucherId")
+                        .IsUnique();
+
+                    b.HasIndex("UserId", "RedeemedAt");
+
+                    b.ToTable("voucher_redemptions", (string)null);
+                });
+
+            modelBuilder.Entity("Backend.Domain.Entities.VoucherTemplate", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ApplicableType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("applicable_type");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("code");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("text")
+                        .HasColumnName("description");
+
+                    b.Property<string>("DiscountType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("discount_type");
+
+                    b.Property<decimal>("DiscountValue")
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("discount_value");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("is_active");
+
+                    b.Property<decimal?>("MaxDiscountAmount")
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("max_discount_amount");
+
+                    b.Property<decimal?>("MinInvoiceAmount")
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("min_invoice_amount");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("name");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("updated_at");
+
+                    b.Property<int?>("UsageLimit")
+                        .HasColumnType("integer")
+                        .HasColumnName("usage_limit");
+
+                    b.Property<int>("UsedCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("used_count");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique();
+
+                    b.ToTable("voucher_templates", (string)null);
                 });
 
             modelBuilder.Entity("Backend.Domain.Entities.Wallet", b =>
@@ -1088,6 +1753,13 @@ namespace Backend.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Backend.Domain.Entities.UserVoucher", "AppliedUserVoucher")
+                        .WithMany()
+                        .HasForeignKey("UserVoucherId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("AppliedUserVoucher");
+
                     b.Navigation("Session");
                 });
 
@@ -1124,6 +1796,25 @@ namespace Backend.Infrastructure.Persistence.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("Backend.Domain.Entities.PointTransaction", b =>
+                {
+                    b.HasOne("Backend.Domain.Entities.UserMembership", "Membership")
+                        .WithMany()
+                        .HasForeignKey("MembershipId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Backend.Domain.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Membership");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("Backend.Domain.Entities.User", b =>
                 {
                     b.HasOne("Backend.Domain.Entities.VehicleModel", "VehicleModel")
@@ -1145,6 +1836,25 @@ namespace Backend.Infrastructure.Persistence.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("Backend.Domain.Entities.UserMembership", b =>
+                {
+                    b.HasOne("Backend.Domain.Entities.MembershipTier", "Tier")
+                        .WithMany()
+                        .HasForeignKey("TierId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Backend.Domain.Entities.User", "User")
+                        .WithOne()
+                        .HasForeignKey("Backend.Domain.Entities.UserMembership", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Tier");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("Backend.Domain.Entities.UserRoleMap", b =>
                 {
                     b.HasOne("Backend.Domain.Entities.User", "User")
@@ -1154,6 +1864,101 @@ namespace Backend.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Backend.Domain.Entities.UserVoucher", b =>
+                {
+                    b.HasOne("Backend.Domain.Entities.VoucherCampaign", "Campaign")
+                        .WithMany()
+                        .HasForeignKey("CampaignId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Backend.Domain.Entities.Invoice", "Invoice")
+                        .WithMany()
+                        .HasForeignKey("InvoiceId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Backend.Domain.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Backend.Domain.Entities.VoucherTemplate", "VoucherTemplate")
+                        .WithMany()
+                        .HasForeignKey("VoucherTemplateId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Campaign");
+
+                    b.Navigation("Invoice");
+
+                    b.Navigation("User");
+
+                    b.Navigation("VoucherTemplate");
+                });
+
+            modelBuilder.Entity("Backend.Domain.Entities.VoucherCampaign", b =>
+                {
+                    b.HasOne("Backend.Domain.Entities.User", "CreatedByUser")
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Backend.Domain.Entities.VoucherTemplate", "VoucherTemplate")
+                        .WithMany()
+                        .HasForeignKey("VoucherTemplateId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("CreatedByUser");
+
+                    b.Navigation("VoucherTemplate");
+                });
+
+            modelBuilder.Entity("Backend.Domain.Entities.VoucherExchangeOption", b =>
+                {
+                    b.HasOne("Backend.Domain.Entities.MembershipTier", "RequiredTier")
+                        .WithMany()
+                        .HasForeignKey("RequiredTierId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Backend.Domain.Entities.VoucherTemplate", "VoucherTemplate")
+                        .WithMany()
+                        .HasForeignKey("VoucherTemplateId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("RequiredTier");
+
+                    b.Navigation("VoucherTemplate");
+                });
+
+            modelBuilder.Entity("Backend.Domain.Entities.VoucherRedemption", b =>
+                {
+                    b.HasOne("Backend.Domain.Entities.VoucherExchangeOption", "ExchangeOption")
+                        .WithMany()
+                        .HasForeignKey("ExchangeOptionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Backend.Domain.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Backend.Domain.Entities.UserVoucher", "UserVoucher")
+                        .WithOne()
+                        .HasForeignKey("Backend.Domain.Entities.VoucherRedemption", "UserVoucherId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("ExchangeOption");
+
+                    b.Navigation("User");
+
+                    b.Navigation("UserVoucher");
                 });
 
             modelBuilder.Entity("Backend.Domain.Entities.Wallet", b =>

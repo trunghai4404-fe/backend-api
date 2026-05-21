@@ -19,6 +19,7 @@ public class TelemetryHandler : ITelemetryHandler
     private readonly IRealtimeNotifier _notifier;
     private readonly CommandService _commandService;
     private readonly ILogger<TelemetryHandler> _logger;
+    private readonly LoyaltyService _loyalty;
 
     public TelemetryHandler(
         IChargerRepository chargers,
@@ -30,7 +31,8 @@ public class TelemetryHandler : ITelemetryHandler
         IUnitOfWork uow,
         IRealtimeNotifier notifier,
         CommandService commandService,
-        ILogger<TelemetryHandler> logger)
+        ILogger<TelemetryHandler> logger,
+        LoyaltyService loyalty)
     {
         _chargers = chargers;
         _sessions = sessions;
@@ -42,6 +44,7 @@ public class TelemetryHandler : ITelemetryHandler
         _notifier = notifier;
         _commandService = commandService;
         _logger = logger;
+        _loyalty = loyalty;
     }
 
     public async Task HandleAsync(string chargerCode, TelemetryMsg msg, CancellationToken ct)
@@ -180,6 +183,7 @@ public class TelemetryHandler : ITelemetryHandler
                 booking.Status = BookingStatus.Completed;
             }
 
+            payableAmount = await _loyalty.ApplyChargingMembershipDiscountAsync(session.UserId, payableAmount, ct);
             payableAmount = decimal.Round(payableAmount, 0, MidpointRounding.AwayFromZero);
 
             var invoiceStatus = payableAmount == 0m ? InvoiceStatus.PAID : InvoiceStatus.UNPAID;
@@ -188,6 +192,8 @@ public class TelemetryHandler : ITelemetryHandler
                 Id = Guid.NewGuid(),
                 SessionId = session.Id,
                 UserId = session.UserId,
+                OriginalAmount = payableAmount,
+                DiscountAmount = 0m,
                 Amount = payableAmount,
                 Currency = session.Currency,
                 Status = invoiceStatus,

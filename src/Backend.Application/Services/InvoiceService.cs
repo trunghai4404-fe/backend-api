@@ -1,4 +1,5 @@
 using Backend.Application.DTOs.Invoice;
+using Backend.Application.DTOs.Loyalty;
 using Backend.Application.DTOs.Payment;
 using Backend.Application.DTOs.Users;
 using Backend.Application.Interfaces;
@@ -17,6 +18,7 @@ public class InvoiceService
     private readonly IChargerRepository _chargerRepo;
     private readonly IStationRepository _stationRepo;
     private readonly IBookingRepository _bookingRepo;
+    private readonly LoyaltyService _loyalty;
 
     public InvoiceService(
         IInvoiceRepository invoiceRepo,
@@ -27,7 +29,8 @@ public class InvoiceService
         IUserRepository userRepo,
         IChargerRepository chargerRepo,
         IStationRepository stationRepo,
-        IBookingRepository bookingRepo)
+        IBookingRepository bookingRepo,
+        LoyaltyService loyalty)
     {
         _invoiceRepo = invoiceRepo;
         _walletRepo = walletRepo;
@@ -38,6 +41,7 @@ public class InvoiceService
         _chargerRepo = chargerRepo;
         _stationRepo = stationRepo;
         _bookingRepo = bookingRepo;
+        _loyalty = loyalty;
     }
 
     public async Task<InvoiceResponse?> GetInvoiceByIdAsync(Guid id, CancellationToken ct)
@@ -68,7 +72,7 @@ public class InvoiceService
         return new PagedResult<InvoiceResponse>(page, pageSize, total, items);
     }
 
-    public async Task<PaymentResponse> PayInvoiceVnPayAsync(Guid userId, Guid invoiceId, string clientIpAddress, CancellationToken ct)
+    public async Task<PaymentResponse> PayInvoiceVnPayAsync(Guid userId, Guid invoiceId, PayInvoiceRequest? request, string clientIpAddress, CancellationToken ct)
     {
         var invoice = await _invoiceRepo.FindByIdAsync(invoiceId, ct)
             ?? throw new InvalidOperationException("Hóa đơn không tồn tại.");
@@ -78,6 +82,31 @@ public class InvoiceService
 
         if (invoice.Status == InvoiceStatus.PAID)
             throw new InvalidOperationException("Hóa đơn này đã được thanh toán.");
+
+        await _loyalty.PrepareInvoiceVoucherAsync(userId, invoice, ToApplyVoucherRequest(request), ct);
+
+        if (invoice.Amount == 0m)
+        {
+            invoice.Status = InvoiceStatus.PAID;
+            invoice.PaidAt = DateTime.UtcNow;
+            await _loyalty.MarkInvoiceVoucherUsedAsync(invoice, ct);
+
+            var zeroSession = await _sessionRepo.FindByIdAsync(invoice.SessionId, ct);
+            if (zeroSession != null && zeroSession.State == SessionState.BILLED)
+            {
+                zeroSession.State = SessionState.COMPLETE;
+            }
+
+            await _invoiceRepo.SaveChangesAsync(ct);
+            await _loyalty.AwardPointsForPaidInvoiceAsync(invoice, ct);
+
+            return new PaymentResponse(
+                Success: true,
+                Message: "Hóa đơn đã được thanh toán bằng voucher.",
+                PaymentUrl: string.Empty,
+                TransactionId: Guid.Empty
+            );
+        }
 
         var transaction = new Domain.Entities.PaymentTransaction
         {
@@ -103,7 +132,7 @@ public class InvoiceService
         );
     }
 
-    public async Task<InvoiceResponse> PayInvoiceAsync(Guid userId, Guid invoiceId, CancellationToken ct)
+    public async Task<InvoiceResponse> PayInvoiceAsync(Guid userId, Guid invoiceId, PayInvoiceRequest? request, CancellationToken ct)
     {
         var invoice = await _invoiceRepo.FindByIdAsync(invoiceId, ct)
             ?? throw new InvalidOperationException("Hóa đơn không tồn tại.");
@@ -114,6 +143,8 @@ public class InvoiceService
         if (invoice.Status == InvoiceStatus.PAID)
             throw new InvalidOperationException("Hóa đơn này đã được thanh toán.");
 
+        await _loyalty.PrepareInvoiceVoucherAsync(userId, invoice, ToApplyVoucherRequest(request), ct);
+
         var wallet = await _walletRepo.GetOrCreateByUserIdAsync(userId, ct);
 
         if (wallet.Balance < invoice.Amount)
@@ -123,6 +154,7 @@ public class InvoiceService
 
         invoice.Status = InvoiceStatus.PAID;
         invoice.PaidAt = DateTime.UtcNow;
+        await _loyalty.MarkInvoiceVoucherUsedAsync(invoice, ct);
 
         var tx = new Domain.Entities.WalletTransaction
         {
@@ -144,9 +176,13 @@ public class InvoiceService
 
         // Save all changes in the current context
         await _walletRepo.SaveChangesAsync(ct);
+        await _loyalty.AwardPointsForPaidInvoiceAsync(invoice, ct);
 
         return await MapToResponseAsync(invoice, ct);
     }
+
+    public async Task<VoucherPreviewResponse> PreviewVoucherAsync(Guid userId, Guid invoiceId, ApplyVoucherRequest request, CancellationToken ct)
+        => await _loyalty.PreviewVoucherAsync(userId, invoiceId, request, ct);
 
     private async Task<InvoiceResponse> MapToResponseAsync(Domain.Entities.Invoice invoice, CancellationToken ct)
     {
@@ -388,5 +424,12 @@ public class InvoiceService
     private static decimal NormalizeVndAmount(decimal amount)
     {
         return decimal.Round(amount, 0, MidpointRounding.AwayFromZero);
+    }
+
+    private static ApplyVoucherRequest? ToApplyVoucherRequest(PayInvoiceRequest? request)
+    {
+        if (request == null) return null;
+        if (!request.UserVoucherId.HasValue && string.IsNullOrWhiteSpace(request.VoucherCode)) return null;
+        return new ApplyVoucherRequest(request.UserVoucherId, request.VoucherCode);
     }
 }

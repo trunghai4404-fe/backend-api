@@ -16,6 +16,7 @@ public class CommandService
     private readonly IBookingRepository _bookings;
     private readonly IMqttPublisher _mqttPublisher;
     private readonly IRealtimeNotifier _notifier;
+    private readonly LoyaltyService _loyalty;
 
     public CommandService(
         IUnitOfWork uow,
@@ -25,7 +26,8 @@ public class CommandService
         IInvoiceRepository invoices,
         IBookingRepository bookings,
         IMqttPublisher mqttPublisher,
-        IRealtimeNotifier notifier)
+        IRealtimeNotifier notifier,
+        LoyaltyService loyalty)
     {
         _uow = uow;
         _sessions = sessions;
@@ -35,6 +37,7 @@ public class CommandService
         _bookings = bookings;
         _mqttPublisher = mqttPublisher;
         _notifier = notifier;
+        _loyalty = loyalty;
     }
 
     public async Task<CommandResponse> QueueAsync(Guid sessionId, CommandType type, CancellationToken ct)
@@ -166,6 +169,7 @@ public class CommandService
                             booking.Status = BookingStatus.Completed;
                         }
 
+                        payableAmount = await _loyalty.ApplyChargingMembershipDiscountAsync(session.UserId, payableAmount, ct);
                         payableAmount = decimal.Round(payableAmount, 0, MidpointRounding.AwayFromZero);
 
                         var invoiceStatus = payableAmount == 0m ? InvoiceStatus.PAID : InvoiceStatus.UNPAID;
@@ -174,6 +178,8 @@ public class CommandService
                             Id = Guid.NewGuid(),
                             SessionId = session.Id,
                             UserId = session.UserId,
+                            OriginalAmount = payableAmount,
+                            DiscountAmount = 0m,
                             Amount = payableAmount,
                             Currency = session.Currency,
                             Status = invoiceStatus,
