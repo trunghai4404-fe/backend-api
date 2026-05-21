@@ -128,6 +128,7 @@ builder.Services.AddScoped<ChargerQrTokenService>();
 builder.Services.AddScoped<VehicleService>();
 builder.Services.AddScoped<NotificationService>();
 builder.Services.AddScoped<LoyaltyService>();
+builder.Services.AddScoped<AnalyticsService>();
 builder.Services.AddHttpContextAccessor();
 
 builder.Services.AddScoped<IUserRepository, UserRepository>();
@@ -146,6 +147,7 @@ builder.Services.AddScoped<IVehicleModelRepository, VehicleModelRepository>();
 builder.Services.AddScoped<IUserDeviceRepository, UserDeviceRepository>();
 builder.Services.AddScoped<INotificationRepository, NotificationRepository>();
 builder.Services.AddScoped<ILoyaltyRepository, LoyaltyRepository>();
+builder.Services.AddScoped<IAnalyticsRepository, AnalyticsRepository>();
 builder.Services.AddScoped<IPushNotificationService, FirebasePushNotificationService>();
 
 builder.Services.AddScoped<IPasswordHasher, BcryptPasswordHasher>();
