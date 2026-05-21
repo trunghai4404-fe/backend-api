@@ -16,6 +16,20 @@ public interface INotificationRepository
     Task AddAsync(Notification notification, CancellationToken ct);
     Task AddRangeAsync(IEnumerable<Notification> notifications, CancellationToken ct);
     Task AddBroadcastAsync(string title, string body, Backend.Domain.Enums.NotificationType type, string? data, DateTimeOffset? scheduledAt, bool isSent, CancellationToken ct);
+
+    /// <summary>
+    /// Tạo thông báo cho một nhóm user
+    /// </summary>
+    Task AddGroupNotificationAsync(
+        IEnumerable<Guid> userIds,
+        string title,
+        string body,
+        Backend.Domain.Enums.NotificationType type,
+        string? data,
+        DateTimeOffset? scheduledAt,
+        bool isSent,
+        CancellationToken ct);
+
     Task<(IReadOnlyList<Notification> items, long total)> SearchAsync(Guid? userId, bool? isSent, int page, int pageSize, CancellationToken ct);
     Task<IReadOnlyList<Notification>> GetPendingNotificationsAsync(DateTimeOffset dueAt, int limit, CancellationToken ct);
     Task DeleteAsync(Notification notification, CancellationToken ct);

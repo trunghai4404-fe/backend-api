@@ -17,6 +17,13 @@ public class CreateNotificationDto
     /// <summary>
     /// Nếu để trống, thông báo sẽ được gửi cho toàn bộ người dùng (Broadcast).
     /// Nếu có UserId, chỉ gửi cho user đó.
+    /// Nếu có UserIds, gửi cho nhóm user chỉ định.
     /// </summary>
     public Guid? UserId { get; set; }
+
+    /// <summary>
+    /// Danh sách ID của những user cần gửi thông báo.
+    /// Nếu có UserIds, UserIds sẽ được ưu tiên so với UserId.
+    /// </summary>
+    public Guid[]? UserIds { get; set; }
 }

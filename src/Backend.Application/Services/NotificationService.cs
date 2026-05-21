@@ -161,12 +161,55 @@ public class NotificationService
 
     public async Task AdminSendNotificationAsync(CreateNotificationDto req, CancellationToken ct)
     {
+        // Priority: UserIds (group) > UserId (single) > Broadcast (all)
+
+        // Handle group notification (UserIds)
+        if (req.UserIds != null && req.UserIds.Length > 0)
+        {
+            var userIds = req.UserIds.Distinct().ToList();
+
+            if (req.ScheduledAt.HasValue && req.ScheduledAt.Value > DateTimeOffset.UtcNow)
+            {
+                // Schedule group notification
+                await _notifications.AddGroupNotificationAsync(
+                    userIds, req.Title, req.Body, req.Type, req.Data, req.ScheduledAt, false, ct);
+                await _notifications.SaveChangesAsync(ct);
+                return;
+            }
+
+            // Send group notification immediately
+            await _notifications.AddGroupNotificationAsync(
+                userIds, req.Title, req.Body, req.Type, req.Data, null, true, ct);
+            await _notifications.SaveChangesAsync(ct);
+
+            // Get tokens for all users in the group
+            var groupTokens = new List<string>();
+            foreach (var userId in userIds)
+            {
+                var devices = await _userDevices.GetByUserIdAsync(userId, ct);
+                groupTokens.AddRange(devices.Select(x => x.FcmToken));
+            }
+
+            // Send push notifications in batches
+            if (groupTokens.Any())
+            {
+                var groupTokenBatches = groupTokens.Chunk(500);
+                foreach (var batch in groupTokenBatches)
+                {
+                    await _pushService.SendPushAsync(batch, req.Title, req.Body, req.Type.ToString(), req.Data);
+                }
+            }
+            return;
+        }
+
+        // Handle single user notification
         if (req.UserId.HasValue)
         {
             await SendPushNotificationAsync(req.UserId.Value, req.Title, req.Body, req.Type, req.Data, req.ScheduledAt);
             return;
         }
 
+        // Handle broadcast notification (all users)
         if (req.ScheduledAt.HasValue && req.ScheduledAt.Value > DateTimeOffset.UtcNow)
         {
             await _notifications.AddBroadcastAsync(req.Title, req.Body, req.Type, req.Data, req.ScheduledAt, false, ct);

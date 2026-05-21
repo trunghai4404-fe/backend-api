@@ -76,6 +76,33 @@ public class NotificationRepository : INotificationRepository
         await _dbContext.Notifications.AddRangeAsync(notifications, ct);
     }
 
+    public async Task AddGroupNotificationAsync(
+        IEnumerable<Guid> userIds,
+        string title,
+        string body,
+        Backend.Domain.Enums.NotificationType type,
+        string? data,
+        DateTimeOffset? scheduledAt,
+        bool isSent,
+        CancellationToken ct)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var userIdList = userIds.Distinct().ToList();
+        var notifications = userIdList.Select(uid => new Notification
+        {
+            Id = Guid.NewGuid(),
+            UserId = uid,
+            Title = title,
+            Body = body,
+            Type = type,
+            Data = data,
+            ScheduledAt = scheduledAt,
+            IsSent = isSent,
+            SentAt = isSent ? now : null
+        });
+        await _dbContext.Notifications.AddRangeAsync(notifications, ct);
+    }
+
     public async Task<(IReadOnlyList<Notification> items, long total)> SearchAsync(Guid? userId, bool? isSent, int page, int pageSize, CancellationToken ct)
     {
         var query = _dbContext.Notifications.AsQueryable();

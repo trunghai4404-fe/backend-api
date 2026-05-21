@@ -23,11 +23,23 @@ public class AdminNotificationsController : ControllerBase
     {
         await _notifications.AdminSendNotificationAsync(req, ct);
 
-        var msg = req.UserId.HasValue
-            ? "Gửi thông báo cho người dùng thành công."
-            : req.ScheduledAt.HasValue && req.ScheduledAt.Value > DateTimeOffset.UtcNow
+        string msg;
+        if (req.UserIds != null && req.UserIds.Length > 0)
+        {
+            msg = req.ScheduledAt.HasValue && req.ScheduledAt.Value > DateTimeOffset.UtcNow
+                ? $"Đã lên lịch gửi thông báo cho {req.UserIds.Length} người dùng."
+                : $"Đã gửi thông báo cho {req.UserIds.Length} người dùng.";
+        }
+        else if (req.UserId.HasValue)
+        {
+            msg = "Gửi thông báo cho người dùng thành công.";
+        }
+        else
+        {
+            msg = req.ScheduledAt.HasValue && req.ScheduledAt.Value > DateTimeOffset.UtcNow
                 ? "Đã lên lịch gửi thông báo Broadcast cho tất cả người dùng."
                 : "Đã gửi thông báo Broadcast cho tất cả người dùng.";
+        }
 
         return Ok(ApiResponse.Ok(msg));
     }
