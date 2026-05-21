@@ -168,6 +168,7 @@ builder.Services.AddSingleton<IMqttPublisher, MqttPublisher>();
 builder.Services.AddHostedService<MqttWorker>();
 builder.Services.AddHostedService<BookingTimeoutWorker>(); // Booking timeout check mỗi 30s
 builder.Services.AddHostedService<ChargerOfflineWorker>(); // Charger offline check mỗi 1 phút
+builder.Services.AddHostedService<ScheduledNotificationWorker>(); // Scheduled notification delivery
 
 // Dispatcher + handlers
 builder.Services.AddScoped<IMqttMessageDispatcher, MqttMessageDispatcher>();

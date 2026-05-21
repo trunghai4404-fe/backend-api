@@ -15,14 +15,14 @@ public class NotificationRepository : INotificationRepository
     }
 
     public async Task<(IReadOnlyList<Notification> items, long total)> GetByUserIdAsync(
-        Guid userId, 
-        bool? isRead, 
-        int page, 
-        int pageSize, 
+        Guid userId,
+        bool? isRead,
+        int page,
+        int pageSize,
         CancellationToken ct)
     {
-        var query = _dbContext.Notifications.Where(x => x.UserId == userId);
-        
+        var query = _dbContext.Notifications.Where(x => x.UserId == userId && x.IsSent);
+
         if (isRead.HasValue)
         {
             query = query.Where(x => x.IsRead == isRead.Value);
@@ -44,7 +44,7 @@ public class NotificationRepository : INotificationRepository
 
     public Task<int> GetUnreadCountAsync(Guid userId, CancellationToken ct)
     {
-        return _dbContext.Notifications.CountAsync(x => x.UserId == userId && !x.IsRead, ct);
+        return _dbContext.Notifications.CountAsync(x => x.UserId == userId && x.IsSent && !x.IsRead, ct);
     }
 
     public async Task AddAsync(Notification notification, CancellationToken ct)
@@ -57,8 +57,9 @@ public class NotificationRepository : INotificationRepository
         await _dbContext.Notifications.AddRangeAsync(notifications, ct);
     }
 
-    public async Task AddBroadcastAsync(string title, string body, Backend.Domain.Enums.NotificationType type, string? data, CancellationToken ct)
+    public async Task AddBroadcastAsync(string title, string body, Backend.Domain.Enums.NotificationType type, string? data, DateTimeOffset? scheduledAt, bool isSent, CancellationToken ct)
     {
+        var now = DateTimeOffset.UtcNow;
         var userIds = await _dbContext.Users.Select(x => x.Id).ToListAsync(ct);
         var notifications = userIds.Select(uid => new Notification
         {
@@ -67,9 +68,52 @@ public class NotificationRepository : INotificationRepository
             Title = title,
             Body = body,
             Type = type,
-            Data = data
+            Data = data,
+            ScheduledAt = scheduledAt,
+            IsSent = isSent,
+            SentAt = isSent ? now : null
         });
         await _dbContext.Notifications.AddRangeAsync(notifications, ct);
+    }
+
+    public async Task<(IReadOnlyList<Notification> items, long total)> SearchAsync(Guid? userId, bool? isSent, int page, int pageSize, CancellationToken ct)
+    {
+        var query = _dbContext.Notifications.AsQueryable();
+
+        if (userId.HasValue)
+        {
+            query = query.Where(x => x.UserId == userId.Value);
+        }
+
+        if (isSent.HasValue)
+        {
+            query = query.Where(x => x.IsSent == isSent.Value);
+        }
+
+        var total = await query.CountAsync(ct);
+        var items = await query.OrderByDescending(x => x.CreatedAt)
+                               .Skip((page - 1) * pageSize)
+                               .Take(pageSize)
+                               .ToListAsync(ct);
+
+        return (items, total);
+    }
+
+    public async Task<IReadOnlyList<Notification>> GetPendingNotificationsAsync(DateTimeOffset dueAt, int limit, CancellationToken ct)
+    {
+        var notifications = await _dbContext.Notifications
+            .Where(x => !x.IsSent && x.ScheduledAt.HasValue && x.ScheduledAt <= dueAt)
+            .OrderBy(x => x.ScheduledAt)
+            .Take(limit)
+            .ToListAsync(ct);
+
+        return notifications;
+    }
+
+    public Task DeleteAsync(Notification notification, CancellationToken ct)
+    {
+        _dbContext.Notifications.Remove(notification);
+        return Task.CompletedTask;
     }
 
     public Task SaveChangesAsync(CancellationToken ct)

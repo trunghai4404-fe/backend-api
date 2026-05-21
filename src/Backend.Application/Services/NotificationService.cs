@@ -1,7 +1,9 @@
-using Backend.Application.DTOs.Notifications;
+using Backend.Application.DTOs.Admin;
 using Backend.Application.DTOs.Users;
 using Backend.Application.Interfaces;
 using Backend.Domain.Entities;
+using Backend.Domain.Enums;
+using NotificationDtos = Backend.Application.DTOs.Notifications;
 
 namespace Backend.Application.Services;
 
@@ -66,11 +68,11 @@ public class NotificationService
         }
     }
 
-    public async Task<PagedResult<NotificationDto>> GetMyNotificationsAsync(
+    public async Task<NotificationDtos.PagedResult<NotificationDtos.NotificationDto>> GetMyNotificationsAsync(
         Guid userId, bool? isRead, int page, int pageSize, CancellationToken ct)
     {
         var (items, total) = await _notifications.GetByUserIdAsync(userId, isRead, page, pageSize, ct);
-        var dtos = items.Select(x => new NotificationDto(
+        var dtos = items.Select(x => new NotificationDtos.NotificationDto(
             x.Id,
             x.Title,
             x.Body,
@@ -81,7 +83,7 @@ public class NotificationService
             x.CreatedAt
         )).ToList();
 
-        return new PagedResult<NotificationDto>(page, pageSize, total, dtos);
+        return new NotificationDtos.PagedResult<NotificationDtos.NotificationDto>(page, pageSize, total, dtos);
     }
 
     public Task<int> GetUnreadCountAsync(Guid userId, CancellationToken ct)
@@ -122,9 +124,8 @@ public class NotificationService
         await _notifications.SaveChangesAsync(ct);
     }
 
-    public async Task SendPushNotificationAsync(Guid userId, string title, string body, Backend.Domain.Enums.NotificationType type = Backend.Domain.Enums.NotificationType.SYSTEM, string? data = null)
+    public async Task SendPushNotificationAsync(Guid userId, string title, string body, NotificationType type = NotificationType.SYSTEM, string? data = null, DateTimeOffset? scheduledAt = null)
     {
-        // 1. Save to database
         var notification = new Notification
         {
             Id = Guid.NewGuid(),
@@ -132,45 +133,183 @@ public class NotificationService
             Title = title,
             Body = body,
             Type = type,
-            Data = data
+            Data = data,
+            ScheduledAt = scheduledAt
         };
+
+        if (scheduledAt.HasValue && scheduledAt.Value > DateTimeOffset.UtcNow)
+        {
+            notification.IsSent = false;
+            await _notifications.AddAsync(notification, CancellationToken.None);
+            await _notifications.SaveChangesAsync(CancellationToken.None);
+            return;
+        }
+
+        notification.IsSent = true;
+        notification.SentAt = DateTimeOffset.UtcNow;
         await _notifications.AddAsync(notification, CancellationToken.None);
         await _notifications.SaveChangesAsync(CancellationToken.None);
 
-        // 2. Fetch user devices
         var devices = await _userDevices.GetByUserIdAsync(userId, CancellationToken.None);
         var tokens = devices.Select(x => x.FcmToken).ToList();
 
-        // 3. Push to Firebase
         if (tokens.Any())
         {
             await _pushService.SendPushAsync(tokens, title, body, type.ToString(), data);
         }
     }
 
-    public async Task AdminSendNotificationAsync(Backend.Application.DTOs.Admin.CreateNotificationDto req, CancellationToken ct)
+    public async Task AdminSendNotificationAsync(CreateNotificationDto req, CancellationToken ct)
     {
         if (req.UserId.HasValue)
         {
-            // Send to specific user
-            await SendPushNotificationAsync(req.UserId.Value, req.Title, req.Body, req.Type, req.Data);
+            await SendPushNotificationAsync(req.UserId.Value, req.Title, req.Body, req.Type, req.Data, req.ScheduledAt);
+            return;
+        }
+
+        if (req.ScheduledAt.HasValue && req.ScheduledAt.Value > DateTimeOffset.UtcNow)
+        {
+            await _notifications.AddBroadcastAsync(req.Title, req.Body, req.Type, req.Data, req.ScheduledAt, false, ct);
+            await _notifications.SaveChangesAsync(ct);
+            return;
+        }
+
+        await _notifications.AddBroadcastAsync(req.Title, req.Body, req.Type, req.Data, null, true, ct);
+        await _notifications.SaveChangesAsync(ct);
+
+        var allTokens = await _userDevices.GetAllTokensAsync(ct);
+        var tokenBatches = allTokens.Chunk(500);
+        foreach (var batch in tokenBatches)
+        {
+            await _pushService.SendPushAsync(batch, req.Title, req.Body, req.Type.ToString(), req.Data);
+        }
+    }
+
+    public async Task<NotificationDtos.PagedResult<AdminNotificationDto>> GetAdminNotificationsAsync(
+        Guid? userId, bool? isSent, int page, int pageSize, CancellationToken ct)
+    {
+        var (items, total) = await _notifications.SearchAsync(userId, isSent, page, pageSize, ct);
+        var dtos = items.Select(x => new AdminNotificationDto(
+            x.Id,
+            x.UserId,
+            x.Title,
+            x.Body,
+            x.Type,
+            x.Data,
+            x.IsSent,
+            x.SentAt,
+            x.ScheduledAt,
+            x.IsRead,
+            x.ReadAt,
+            x.CreatedAt
+        )).ToList();
+
+        return new NotificationDtos.PagedResult<AdminNotificationDto>(page, pageSize, total, dtos);
+    }
+
+    public async Task<AdminNotificationDto?> GetAdminNotificationAsync(Guid id, CancellationToken ct)
+    {
+        var notification = await _notifications.FindByIdAsync(id, ct);
+        if (notification == null)
+        {
+            return null;
+        }
+
+        return new AdminNotificationDto(
+            notification.Id,
+            notification.UserId,
+            notification.Title,
+            notification.Body,
+            notification.Type,
+            notification.Data,
+            notification.IsSent,
+            notification.SentAt,
+            notification.ScheduledAt,
+            notification.IsRead,
+            notification.ReadAt,
+            notification.CreatedAt
+        );
+    }
+
+    public async Task<bool> UpdateAdminNotificationAsync(Guid id, UpdateNotificationDto req, CancellationToken ct)
+    {
+        var notification = await _notifications.FindByIdAsync(id, ct);
+        if (notification == null || notification.IsSent)
+        {
+            return false;
+        }
+
+        notification.Title = req.Title;
+        notification.Body = req.Body;
+        notification.Type = req.Type;
+        notification.Data = req.Data;
+        notification.ScheduledAt = req.ScheduledAt;
+
+        if (!req.ScheduledAt.HasValue || req.ScheduledAt.Value <= DateTimeOffset.UtcNow)
+        {
+            notification.ScheduledAt = null;
+            notification.IsSent = true;
+            notification.SentAt = DateTimeOffset.UtcNow;
+
+            var devices = await _userDevices.GetByUserIdAsync(notification.UserId, ct);
+            var tokens = devices.Select(x => x.FcmToken).ToList();
+            if (tokens.Any())
+            {
+                await _pushService.SendPushAsync(tokens, notification.Title, notification.Body, notification.Type.ToString(), notification.Data);
+            }
         }
         else
         {
-            // Broadcast to ALL users
-            // 1. Add to DB for all users
-            await _notifications.AddBroadcastAsync(req.Title, req.Body, req.Type, req.Data, ct);
-            await _notifications.SaveChangesAsync(ct);
+            notification.IsSent = false;
+            notification.SentAt = null;
+        }
 
-            // 2. Get all FCM tokens
-            var allTokens = await _userDevices.GetAllTokensAsync(ct);
+        await _notifications.SaveChangesAsync(ct);
+        return true;
+    }
 
-            // 3. Push in batches of 500 (Firebase limit per multicast is 500, but FirebaseAdmin SDK usually handles it, though it's safer to chunk)
-            var tokenBatches = allTokens.Chunk(500);
-            foreach (var batch in tokenBatches)
+    public async Task<bool> DeleteAdminNotificationAsync(Guid id, CancellationToken ct)
+    {
+        var notification = await _notifications.FindByIdAsync(id, ct);
+        if (notification == null || notification.IsSent)
+        {
+            return false;
+        }
+
+        await _notifications.DeleteAsync(notification, ct);
+        await _notifications.SaveChangesAsync(ct);
+        return true;
+    }
+
+    public async Task ProcessScheduledNotificationsAsync(CancellationToken ct)
+    {
+        var dueNotifications = await _notifications.GetPendingNotificationsAsync(DateTimeOffset.UtcNow, 500, ct);
+        if (!dueNotifications.Any())
+        {
+            return;
+        }
+
+        foreach (var notification in dueNotifications)
+        {
+            try
             {
-                await _pushService.SendPushAsync(batch, req.Title, req.Body, req.Type.ToString(), req.Data);
+                var devices = await _userDevices.GetByUserIdAsync(notification.UserId, ct);
+                var tokens = devices.Select(x => x.FcmToken).ToList();
+
+                if (tokens.Any())
+                {
+                    await _pushService.SendPushAsync(tokens, notification.Title, notification.Body, notification.Type.ToString(), notification.Data);
+                }
+
+                notification.IsSent = true;
+                notification.SentAt = DateTimeOffset.UtcNow;
+            }
+            catch
+            {
+                // Nếu gửi không thành công thì giữ nguyên trạng thái để retry lần sau.
             }
         }
+
+        await _notifications.SaveChangesAsync(ct);
     }
 }

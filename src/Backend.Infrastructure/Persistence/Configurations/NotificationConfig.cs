@@ -17,11 +17,15 @@ public class NotificationConfig : IEntityTypeConfiguration<Notification>
         b.Property(x => x.Body).HasColumnName("body").IsRequired();
         b.Property(x => x.Type).HasColumnName("type").HasConversion<string>().HasMaxLength(50);
         b.Property(x => x.Data).HasColumnName("data").HasColumnType("jsonb");
+        b.Property(x => x.IsSent).HasColumnName("is_sent").HasDefaultValue(false);
+        b.Property(x => x.ScheduledAt).HasColumnName("scheduled_at");
+        b.Property(x => x.SentAt).HasColumnName("sent_at");
         b.Property(x => x.IsRead).HasColumnName("is_read").HasDefaultValue(false);
         b.Property(x => x.ReadAt).HasColumnName("read_at");
         b.Property(x => x.CreatedAt).HasColumnName("created_at");
         b.Property(x => x.UpdatedAt).HasColumnName("updated_at");
 
         b.HasIndex(x => x.UserId);
+        b.HasIndex(x => new { x.IsSent, x.ScheduledAt });
     }
 }

@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Backend.Application.DTOs.Common;
 using Backend.Application.DTOs.Invoice;
 using Backend.Application.Services;
@@ -34,11 +35,23 @@ public class AdminInvoicesController : ControllerBase
     }
 
     [HttpGet("{id:guid}")]
-    public async Task<IActionResult> Get(Guid id, CancellationToken ct)
+    public async Task<IActionResult> GetDetail(Guid id, CancellationToken ct)
     {
-        var res = await _invoices.GetInvoiceByIdAsync(id, ct);
-        if (res == null) return NotFound(ApiResponse.Fail("Invoice không tồn tại.", "NOT_FOUND"));
-        return Ok(ApiResponse.Ok(res));
+        try
+        {
+            var res = await _invoices.GetInvoiceDetailAsync(id, ct);
+            var userId = GetUserId();
+            if (res.User.UserId != userId)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, ApiResponse.Fail("Bạn không có quyền truy cập hóa đơn này.", "FORBIDDEN"));
+            }
+
+            return Ok(ApiResponse.Ok(res));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return NotFound(ApiResponse.Fail(ex.Message, "NOT_FOUND"));
+        }
     }
 
     [HttpDelete("{id:guid}")]
@@ -53,5 +66,10 @@ public class AdminInvoicesController : ControllerBase
         {
             return BadRequest(ApiResponse.Fail(ex.Message, "DELETE_ERROR"));
         }
+    }
+    private Guid GetUserId()
+    {
+        var sub = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
+        return Guid.Parse(sub!);
     }
 }

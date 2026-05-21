@@ -12,6 +12,7 @@ public class CreateNotificationDto
 
     public Backend.Domain.Enums.NotificationType Type { get; set; } = Backend.Domain.Enums.NotificationType.SYSTEM;
     public string? Data { get; set; }
+    public DateTimeOffset? ScheduledAt { get; set; }
 
     /// <summary>
     /// Nếu để trống, thông báo sẽ được gửi cho toàn bộ người dùng (Broadcast).
