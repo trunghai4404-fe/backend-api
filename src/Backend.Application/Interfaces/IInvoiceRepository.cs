@@ -16,6 +16,7 @@ public interface IInvoiceRepository
         int pageSize,
         CancellationToken ct
     );
+    Task<int> CountUnpaidByUserAsync(Guid userId, CancellationToken ct);
     Task AddAsync(Invoice invoice, CancellationToken ct);
     Task DeleteAsync(Guid id, CancellationToken ct);
     Task SaveChangesAsync(CancellationToken ct);

@@ -125,6 +125,7 @@ builder.Services.AddScoped<ChargingSessionService>();
 builder.Services.AddScoped<WalletService>();
 builder.Services.AddScoped<BookingService>();
 builder.Services.AddScoped<ChargerQrTokenService>();
+builder.Services.AddScoped<ChargingStartGuardService>();
 builder.Services.AddScoped<VehicleService>();
 builder.Services.AddScoped<NotificationService>();
 builder.Services.AddScoped<LoyaltyService>();

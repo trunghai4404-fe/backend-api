@@ -25,4 +25,11 @@ public interface IRealtimeNotifier
         string currency,
         DateTime endedAt,
         CancellationToken ct);
+
+    Task NotifyChargingStartBlockedAsync(
+        Guid userId,
+        int unpaidInvoiceCount,
+        int unpaidInvoiceLimit,
+        string message,
+        CancellationToken ct);
 }

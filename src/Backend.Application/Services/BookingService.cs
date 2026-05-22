@@ -18,6 +18,7 @@ public class BookingService
     private readonly IUnitOfWork _uow;
     private readonly ChargerQrTokenService _qrTokenService;
     private readonly LoyaltyService _loyalty;
+    private readonly ChargingStartGuardService _startGuard;
 
     public BookingService(
         IBookingRepository bookingRepo,
@@ -25,7 +26,8 @@ public class BookingService
         IWalletRepository walletRepo,
         IUnitOfWork uow,
         ChargerQrTokenService qrTokenService,
-        LoyaltyService loyalty)
+        LoyaltyService loyalty,
+        ChargingStartGuardService startGuard)
     {
         _bookingRepo = bookingRepo;
         _chargerRepo = chargerRepo;
@@ -33,6 +35,7 @@ public class BookingService
         _uow = uow;
         _qrTokenService = qrTokenService;
         _loyalty = loyalty;
+        _startGuard = startGuard;
     }
 
     public async Task<BookingResponse> CreateBookingAsync(
@@ -161,6 +164,13 @@ public class BookingService
 
     public async Task<QrScanResponse> ScanQrAsync(Guid userId, QrScanRequest req, CancellationToken ct)
     {
+        var startGuardResult = await _startGuard.CheckAsync(userId, ct);
+        if (startGuardResult.IsBlocked)
+        {
+            await _startGuard.NotifyBlockedAsync(userId, startGuardResult, ct);
+            return new QrScanResponse("ERROR", startGuardResult.Message, null);
+        }
+
         var qrResult = _qrTokenService.Validate(req.QrCodeData);
         if (!qrResult.IsValid || string.IsNullOrWhiteSpace(qrResult.ChargerCode))
             return new QrScanResponse("ERROR", qrResult.ErrorMessage ?? "Mã QR không hợp lệ hoặc đã hết hạn. Vui lòng quét lại.", null);

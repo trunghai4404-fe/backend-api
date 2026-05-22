@@ -17,6 +17,7 @@ public class CommandService
     private readonly IMqttPublisher _mqttPublisher;
     private readonly IRealtimeNotifier _notifier;
     private readonly LoyaltyService _loyalty;
+    private readonly ChargingStartGuardService _startGuard;
 
     public CommandService(
         IUnitOfWork uow,
@@ -27,7 +28,8 @@ public class CommandService
         IBookingRepository bookings,
         IMqttPublisher mqttPublisher,
         IRealtimeNotifier notifier,
-        LoyaltyService loyalty)
+        LoyaltyService loyalty,
+        ChargingStartGuardService startGuard)
     {
         _uow = uow;
         _sessions = sessions;
@@ -38,6 +40,7 @@ public class CommandService
         _mqttPublisher = mqttPublisher;
         _notifier = notifier;
         _loyalty = loyalty;
+        _startGuard = startGuard;
     }
 
     public async Task<CommandResponse> QueueAsync(Guid sessionId, CommandType type, CancellationToken ct)
@@ -47,6 +50,9 @@ public class CommandService
 
         var charger = await _chargers.FindByIdAsync(session.ChargerId, ct)
             ?? throw new InvalidOperationException("Charger không tồn tại.");
+
+        if (type == CommandType.START)
+            await _startGuard.EnsureCanStartAsync(session.UserId, ct);
 
         if (type == CommandType.START && session.State != SessionState.CREATED && session.State != SessionState.PAUSED)
             throw new InvalidOperationException("Không thể START ở trạng thái hiện tại.");
@@ -139,6 +145,17 @@ public class CommandService
             switch (cmd.Type)
             {
                 case CommandType.START:
+                    var startGuardResult = await _startGuard.CheckAsync(session.UserId, ct);
+                    if (startGuardResult.IsBlocked)
+                    {
+                        cmd.Status = CommandStatus.FAILED;
+                        cmd.AckedAt = null;
+                        cmd.FailedAt = DateTime.UtcNow;
+                        cmd.ErrorMessage = startGuardResult.Message;
+                        await _startGuard.NotifyBlockedAsync(session.UserId, startGuardResult, ct);
+                        break;
+                    }
+
                     session.State = SessionState.RUNNING;
                     session.StartAt ??= DateTime.UtcNow;
                     charger.Status = ChargerStatus.OCCUPIED;

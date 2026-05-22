@@ -22,4 +22,9 @@ public class ChargingHubContext : IChargingHubContext
     {
         await _hubContext.Clients.Group(sessionId).SendAsync("ReceiveSessionEnded", data, ct);
     }
+
+    public async Task SendChargingStartBlockedToUserAsync(string userId, object data, CancellationToken ct)
+    {
+        await _hubContext.Clients.User(userId).SendAsync("ReceiveChargingStartBlocked", data, ct);
+    }
 }

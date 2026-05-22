@@ -38,7 +38,7 @@ public class LoyaltyService
     {
         ValidateTier(req);
         var existing = await _loyalty.FindMembershipTierByCodeAsync(NormalizeCode(req.Code), ct);
-        if (existing != null) throw new InvalidOperationException("Ma hang thanh vien da ton tai.");
+        if (existing != null) throw new InvalidOperationException("Mã hạng thành viên đã tồn tại.");
 
         var tier = new MembershipTier { Id = Guid.NewGuid() };
         ApplyTier(tier, req);
@@ -51,11 +51,11 @@ public class LoyaltyService
     {
         ValidateTier(req);
         var tier = await _loyalty.FindMembershipTierByIdAsync(id, ct)
-            ?? throw new InvalidOperationException("Hang thanh vien khong ton tai.");
+            ?? throw new InvalidOperationException("Hạng thành viên không tồn tại.");
 
         var normalizedCode = NormalizeCode(req.Code);
         var existing = await _loyalty.FindMembershipTierByCodeAsync(normalizedCode, ct);
-        if (existing != null && existing.Id != id) throw new InvalidOperationException("Ma hang thanh vien da ton tai.");
+        if (existing != null && existing.Id != id) throw new InvalidOperationException("Mã hạng thành viên đã tồn tại.");
 
         ApplyTier(tier, req);
         await _loyalty.SaveChangesAsync(ct);
@@ -65,7 +65,7 @@ public class LoyaltyService
     public async Task DeleteMembershipTierAsync(Guid id, CancellationToken ct)
     {
         var tier = await _loyalty.FindMembershipTierByIdAsync(id, ct)
-            ?? throw new InvalidOperationException("Hang thanh vien khong ton tai.");
+            ?? throw new InvalidOperationException("Hạng thành viên không tồn tại.");
         _loyalty.RemoveMembershipTier(tier);
         await _loyalty.SaveChangesAsync(ct);
     }
@@ -87,18 +87,18 @@ public class LoyaltyService
     public async Task<UserMembershipDto> UpsertUserMembershipAsync(Guid? id, UpsertUserMembershipRequest req, CancellationToken ct)
     {
         var tier = await _loyalty.FindMembershipTierByIdAsync(req.TierId, ct)
-            ?? throw new InvalidOperationException("Hang thanh vien khong ton tai.");
+            ?? throw new InvalidOperationException("Hạng thành viên không tồn tại.");
 
         UserMembership membership;
         if (id.HasValue)
         {
             membership = await _loyalty.FindMembershipByIdAsync(id.Value, ct)
-                ?? throw new InvalidOperationException("Membership cua user khong ton tai.");
+                ?? throw new InvalidOperationException("Membership của user không tồn tại.");
         }
         else
         {
             var existing = await _loyalty.FindMembershipByUserIdAsync(req.UserId, ct);
-            if (existing != null) throw new InvalidOperationException("User da co membership.");
+            if (existing != null) throw new InvalidOperationException("User đã có membership.");
 
             membership = new UserMembership
             {
@@ -124,14 +124,14 @@ public class LoyaltyService
     public async Task DeleteUserMembershipAsync(Guid id, CancellationToken ct)
     {
         var membership = await _loyalty.FindMembershipByIdAsync(id, ct)
-            ?? throw new InvalidOperationException("Membership cua user khong ton tai.");
+            ?? throw new InvalidOperationException("Membership của user không tồn tại.");
         _loyalty.RemoveUserMembership(membership);
         await _loyalty.SaveChangesAsync(ct);
     }
 
     public async Task<PointTransactionDto> AdjustPointsAsync(AdjustPointsRequest req, CancellationToken ct)
     {
-        if (req.Points == 0) throw new InvalidOperationException("So diem dieu chinh phai khac 0.");
+        if (req.Points == 0) throw new InvalidOperationException("Số điểm điều chỉnh phải khác 0.");
 
         var membership = await GetOrCreateMembershipAsync(req.UserId, ct);
         membership.CurrentPoints = Math.Max(0, membership.CurrentPoints + req.Points);
@@ -146,7 +146,7 @@ public class LoyaltyService
             Points = req.Points,
             BalanceAfter = membership.CurrentPoints,
             SourceType = PointSourceType.ADMIN,
-            Description = req.Description ?? "Admin dieu chinh diem",
+            Description = req.Description ?? "Quản trị viên điều chỉnh điểm",
             CreatedAt = DateTimeOffset.UtcNow
         };
         await _loyalty.AddPointTransactionAsync(tx, ct);
@@ -198,16 +198,16 @@ public class LoyaltyService
 
         await SendSafeNotificationAsync(
             invoice.UserId,
-            "Cong diem thanh cong",
-            $"Ban da nhan {earnedPoints:N0} diem tu hoa don sac.",
+            "Cộng điểm thành công",
+            $"Bạn đã nhận  {earnedPoints:N0} điểm từ hóa đơn sạc.",
             NotificationType.PROMOTION);
 
         if (upgradedTier != null)
         {
             await SendSafeNotificationAsync(
                 invoice.UserId,
-                "Chuc mung len hang",
-                $"Ban da dat hang {upgradedTier.Name}.",
+                "Chúc mừng lên hạng",
+                $"Bạn đã đạt hạng {upgradedTier.Name}.",
                 NotificationType.PROMOTION);
         }
 
@@ -298,11 +298,11 @@ public class LoyaltyService
     {
         var template = await _loyalty.FindVoucherTemplateByIdAsync(req.VoucherTemplateId, ct)
             ?? throw new InvalidOperationException("Template voucher khong ton tai.");
-        if (!template.IsActive) throw new InvalidOperationException("Template voucher da ngung hoat dong.");
+        if (!template.IsActive) throw new InvalidOperationException("Mẫu voucher đã ngừng hoạt động.");
 
         var audienceType = req.AudienceType ?? VoucherCampaignAudienceType.ONE_USER;
         var targetUserIds = await ResolveCampaignUserIdsAsync(audienceType, req, ct);
-        if (!targetUserIds.Any()) throw new InvalidOperationException("Khong tim thay user phu hop de phat voucher.");
+        if (!targetUserIds.Any()) throw new InvalidOperationException("Không tìm thấy người dùng phù hợp để phát voucher.");
 
         var useSharedCode = req.UseSharedCode ?? audienceType != VoucherCampaignAudienceType.ONE_USER;
         if (audienceType == VoucherCampaignAudienceType.ONE_USER)
@@ -313,7 +313,7 @@ public class LoyaltyService
         var expiredAt = req.ExpiredAt;
         if (!expiredAt.HasValue && req.ValidDays.HasValue)
         {
-            if (req.ValidDays.Value <= 0) throw new InvalidOperationException("ValidDays phai lon hon 0.");
+            if (req.ValidDays.Value <= 0) throw new InvalidOperationException("ValidDays phải lớn hơn 0.");
             expiredAt = DateTimeOffset.UtcNow.AddDays(req.ValidDays.Value);
         }
 
@@ -386,8 +386,8 @@ public class LoyaltyService
         {
             await SendSafeNotificationAsync(
                 userId,
-                "Ban nhan duoc voucher moi",
-                $"Voucher {sharedVoucherCode} da duoc them vao vi voucher cua ban.",
+                "Bạn nhận được voucher mới",
+                $"Voucher {sharedVoucherCode} đã được thêm vào ví voucher của bạn.",
                 NotificationType.PROMOTION);
         }
 
@@ -416,7 +416,7 @@ public class LoyaltyService
     public async Task<VoucherCampaignDto> CancelVoucherCampaignAsync(Guid id, CancellationToken ct)
     {
         var campaign = await _loyalty.FindVoucherCampaignByIdAsync(id, ct)
-            ?? throw new InvalidOperationException("Chien dich voucher khong ton tai.");
+            ?? throw new InvalidOperationException("Chiến dịch voucher không tồn tại.");
         campaign.Status = VoucherCampaignStatus.CANCELLED;
         var availableVouchers = await _loyalty.GetAvailableUserVouchersByCampaignAsync(id, ct);
         foreach (var voucher in availableVouchers)
@@ -430,7 +430,7 @@ public class LoyaltyService
     public async Task<UserVoucherDto> AdminCreateUserVoucherAsync(AdminUpsertUserVoucherRequest req, CancellationToken ct)
     {
         var template = await _loyalty.FindVoucherTemplateByIdAsync(req.VoucherTemplateId, ct)
-            ?? throw new InvalidOperationException("Template voucher khong ton tai.");
+            ?? throw new InvalidOperationException("Mẫu voucher không tồn tại.");
 
         var voucher = new UserVoucher
         {
@@ -454,9 +454,9 @@ public class LoyaltyService
     public async Task<UserVoucherDto> AdminUpdateUserVoucherAsync(Guid id, AdminUpsertUserVoucherRequest req, CancellationToken ct)
     {
         var voucher = await _loyalty.FindUserVoucherByIdAsync(id, ct)
-            ?? throw new InvalidOperationException("Voucher user khong ton tai.");
+            ?? throw new InvalidOperationException("Voucher user không tồn tại.");
         var template = await _loyalty.FindVoucherTemplateByIdAsync(req.VoucherTemplateId, ct)
-            ?? throw new InvalidOperationException("Template voucher khong ton tai.");
+            ?? throw new InvalidOperationException("Mẫu voucher không tồn tại.");
 
         voucher.UserId = req.UserId;
         voucher.VoucherTemplateId = req.VoucherTemplateId;
@@ -474,7 +474,7 @@ public class LoyaltyService
     public async Task DeleteUserVoucherAsync(Guid id, CancellationToken ct)
     {
         var voucher = await _loyalty.FindUserVoucherByIdAsync(id, ct)
-            ?? throw new InvalidOperationException("Voucher user khong ton tai.");
+            ?? throw new InvalidOperationException("Voucher user không tồn tại.");
         _loyalty.RemoveUserVoucher(voucher);
         await _loyalty.SaveChangesAsync(ct);
     }
@@ -496,12 +496,12 @@ public class LoyaltyService
     {
         ValidateExchangeOption(req);
         var template = await _loyalty.FindVoucherTemplateByIdAsync(req.VoucherTemplateId, ct)
-            ?? throw new InvalidOperationException("Template voucher khong ton tai.");
+            ?? throw new InvalidOperationException("Mẫu voucher không tồn tại.");
         MembershipTier? requiredTier = null;
         if (req.RequiredTierId.HasValue)
         {
             requiredTier = await _loyalty.FindMembershipTierByIdAsync(req.RequiredTierId.Value, ct)
-                ?? throw new InvalidOperationException("Hang yeu cau khong ton tai.");
+                ?? throw new InvalidOperationException("Hạng yêu cầu không tồn tại.");
         }
 
         var option = new VoucherExchangeOption { Id = Guid.NewGuid(), VoucherTemplate = template, RequiredTier = requiredTier };
@@ -515,14 +515,14 @@ public class LoyaltyService
     {
         ValidateExchangeOption(req);
         var option = await _loyalty.FindExchangeOptionByIdAsync(id, ct)
-            ?? throw new InvalidOperationException("Goi doi voucher khong ton tai.");
+            ?? throw new InvalidOperationException("Gói đổi voucher không tồn tại.");
         var template = await _loyalty.FindVoucherTemplateByIdAsync(req.VoucherTemplateId, ct)
-            ?? throw new InvalidOperationException("Template voucher khong ton tai.");
+            ?? throw new InvalidOperationException("Mẫu voucher không tồn tại.");
         MembershipTier? requiredTier = null;
         if (req.RequiredTierId.HasValue)
         {
             requiredTier = await _loyalty.FindMembershipTierByIdAsync(req.RequiredTierId.Value, ct)
-                ?? throw new InvalidOperationException("Hang yeu cau khong ton tai.");
+                ?? throw new InvalidOperationException("Hạng yêu cầu không tồn tại.");
         }
 
         option.VoucherTemplate = template;
@@ -535,7 +535,7 @@ public class LoyaltyService
     public async Task DeleteExchangeOptionAsync(Guid id, CancellationToken ct)
     {
         var option = await _loyalty.FindExchangeOptionByIdAsync(id, ct)
-            ?? throw new InvalidOperationException("Goi doi voucher khong ton tai.");
+            ?? throw new InvalidOperationException("Gói đổi voucher không tồn tại.");
         _loyalty.RemoveExchangeOption(option);
         await _loyalty.SaveChangesAsync(ct);
     }
@@ -543,14 +543,14 @@ public class LoyaltyService
     public async Task<UserVoucherDto> RedeemVoucherAsync(Guid userId, RedeemVoucherRequest req, CancellationToken ct)
     {
         var option = await _loyalty.FindExchangeOptionByIdAsync(req.ExchangeOptionId, ct)
-            ?? throw new InvalidOperationException("Goi doi voucher khong ton tai.");
+            ?? throw new InvalidOperationException("Gói đổi voucher không tồn tại.");
 
         ValidateExchangeOptionAvailable(option);
         var membership = await GetOrCreateMembershipAsync(userId, ct);
         if (option.RequiredTier != null && membership.Tier.Level < option.RequiredTier.Level)
-            throw new InvalidOperationException($"Can hang {option.RequiredTier.Name} de doi voucher nay.");
+            throw new InvalidOperationException($"Cần hạng {option.RequiredTier.Name} để đổi voucher này.");
         if (membership.CurrentPoints < option.PointsRequired)
-            throw new InvalidOperationException("So diem hien co khong du de doi voucher.");
+            throw new InvalidOperationException("Số điểm hiện có không đủ để đổi voucher.");
 
         membership.CurrentPoints -= option.PointsRequired;
         membership.RedeemedPoints += option.PointsRequired;
@@ -602,8 +602,8 @@ public class LoyaltyService
 
         await SendSafeNotificationAsync(
             userId,
-            "Doi voucher thanh cong",
-            $"Ban da doi {option.PointsRequired:N0} diem lay voucher {voucher.VoucherCode}.",
+            "Đổi voucher thành công",
+            $"Bạn đã đổi {option.PointsRequired:N0} điểm để lấy voucher {voucher.VoucherCode}.",
             NotificationType.PROMOTION);
 
         return MapUserVoucher(voucher);
@@ -619,8 +619,8 @@ public class LoyaltyService
     public async Task<VoucherPreviewResponse> PreviewVoucherAsync(Guid userId, Guid invoiceId, ApplyVoucherRequest req, CancellationToken ct)
     {
         var invoice = await _invoices.FindByIdAsync(invoiceId, ct)
-            ?? throw new InvalidOperationException("Hoa don khong ton tai.");
-        if (invoice.UserId != userId) throw new UnauthorizedAccessException("Ban khong co quyen thao tac hoa don nay.");
+            ?? throw new InvalidOperationException("óa đơn không tồn tại.");
+        if (invoice.UserId != userId) throw new UnauthorizedAccessException("Bạn không có quyền thao tác hóa đơn này.");
 
         var (voucher, originalAmount, discountAmount, finalAmount) = await ValidateVoucherForInvoiceAsync(userId, invoice, req, ct);
         return new VoucherPreviewResponse(invoice.Id, voucher.Id, voucher.VoucherCode, originalAmount, discountAmount, finalAmount, invoice.Currency);
@@ -650,7 +650,7 @@ public class LoyaltyService
         if (voucher == null || voucher.Status == UserVoucherStatus.USED) return;
 
         if (voucher.Status != UserVoucherStatus.AVAILABLE)
-            throw new InvalidOperationException("Voucher da khong con kha dung.");
+            throw new InvalidOperationException("Voucher đã không còn khả dụng.");
 
         voucher.Status = UserVoucherStatus.USED;
         voucher.UsedAt = DateTimeOffset.UtcNow;
@@ -664,7 +664,7 @@ public class LoyaltyService
         if (membership != null) return membership;
 
         var tier = await _loyalty.GetDefaultTierAsync(ct)
-            ?? throw new InvalidOperationException("Chua cau hinh hang thanh vien mac dinh.");
+            ?? throw new InvalidOperationException("Chưa cấu hình hạng thành viên mặc định.");
 
         membership = new UserMembership
         {
@@ -706,26 +706,26 @@ public class LoyaltyService
         if (voucher == null && !string.IsNullOrWhiteSpace(req.VoucherCode))
             voucher = await _loyalty.FindUserVoucherByUserAndCodeAsync(userId, NormalizeVoucherCode(req.VoucherCode), ct);
 
-        if (voucher == null) throw new InvalidOperationException("Voucher khong ton tai.");
-        if (voucher.UserId != userId) throw new UnauthorizedAccessException("Voucher khong thuoc ve ban.");
-        if (voucher.Status != UserVoucherStatus.AVAILABLE) throw new InvalidOperationException("Voucher khong kha dung.");
+        if (voucher == null) throw new InvalidOperationException("Voucher không tồn tại.");
+        if (voucher.UserId != userId) throw new UnauthorizedAccessException("Voucher không thuộc về bạn.");
+        if (voucher.Status != UserVoucherStatus.AVAILABLE) throw new InvalidOperationException("Voucher không khả dụng.");
         if (voucher.ExpiredAt.HasValue && voucher.ExpiredAt.Value <= DateTimeOffset.UtcNow)
         {
             voucher.Status = UserVoucherStatus.EXPIRED;
             await _loyalty.SaveChangesAsync(ct);
-            throw new InvalidOperationException("Voucher da het han.");
+            throw new InvalidOperationException("Voucher đã hết hạn.");
         }
 
         var template = voucher.VoucherTemplate;
-        if (!template.IsActive) throw new InvalidOperationException("Voucher da ngung hoat dong.");
+        if (!template.IsActive) throw new InvalidOperationException("Voucher đã ngưng hoạt động.");
         if (template.ApplicableType != VoucherApplicableType.CHARGING_INVOICE)
-            throw new InvalidOperationException("Voucher khong ap dung cho hoa don sac.");
+            throw new InvalidOperationException("Voucher không áp dụng cho hóa đơn này.");
         if (template.UsageLimit.HasValue && template.UsedCount >= template.UsageLimit.Value)
-            throw new InvalidOperationException("Voucher da het luot su dung.");
+            throw new InvalidOperationException("Voucher đã hết lượt sử dụng.");
 
         var originalAmount = invoice.OriginalAmount > 0m ? invoice.OriginalAmount : invoice.Amount;
         if (template.MinInvoiceAmount.HasValue && originalAmount < template.MinInvoiceAmount.Value)
-            throw new InvalidOperationException($"Hoa don toi thieu {template.MinInvoiceAmount.Value:N0} VND de dung voucher.");
+            throw new InvalidOperationException($"Hóa đơn tối thiểu {template.MinInvoiceAmount.Value:N0} VND để dùng voucher.");
 
         var discount = template.DiscountType == VoucherDiscountType.FIXED_AMOUNT
             ? template.DiscountValue
@@ -750,11 +750,11 @@ public class LoyaltyService
 
     private static void ValidateTier(UpsertMembershipTierRequest req)
     {
-        if (string.IsNullOrWhiteSpace(req.Code)) throw new InvalidOperationException("Ma hang la bat buoc.");
-        if (string.IsNullOrWhiteSpace(req.Name)) throw new InvalidOperationException("Ten hang la bat buoc.");
-        if (req.Level < 0) throw new InvalidOperationException("Level khong hop le.");
-        if (req.MinLifetimePoints < 0) throw new InvalidOperationException("Diem toi thieu khong hop le.");
-        if (req.PointMultiplier <= 0) throw new InvalidOperationException("He so nhan diem phai lon hon 0.");
+        if (string.IsNullOrWhiteSpace(req.Code)) throw new InvalidOperationException("Mã hạng là bắt buộc.");
+        if (string.IsNullOrWhiteSpace(req.Name)) throw new InvalidOperationException("Tên hạng là bắt buộc.");
+        if (req.Level < 0) throw new InvalidOperationException("Cấp bậc không hợp lệ.");
+        if (req.MinLifetimePoints < 0) throw new InvalidOperationException("Điểm tối thiểu không hợp lệ.");
+        if (req.PointMultiplier <= 0) throw new InvalidOperationException("Hệ số nhân điểm phải lớn hơn 0.");
     }
 
     private static void ApplyTier(MembershipTier tier, UpsertMembershipTierRequest req)
@@ -773,11 +773,11 @@ public class LoyaltyService
 
     private static void ValidateVoucherTemplate(UpsertVoucherTemplateRequest req)
     {
-        if (string.IsNullOrWhiteSpace(req.Code)) throw new InvalidOperationException("Ma voucher template la bat buoc.");
-        if (string.IsNullOrWhiteSpace(req.Name)) throw new InvalidOperationException("Ten voucher la bat buoc.");
-        if (req.DiscountValue <= 0) throw new InvalidOperationException("Gia tri giam phai lon hon 0.");
+        if (string.IsNullOrWhiteSpace(req.Code)) throw new InvalidOperationException("Mã voucher template là bắt buộc.");
+        if (string.IsNullOrWhiteSpace(req.Name)) throw new InvalidOperationException("Tên voucher là bắt buộc.");
+        if (req.DiscountValue <= 0) throw new InvalidOperationException("Giá trị giảm phải lớn hơn 0.");
         if (req.DiscountType == VoucherDiscountType.PERCENTAGE && req.DiscountValue > 100)
-            throw new InvalidOperationException("Phan tram giam khong duoc vuot qua 100.");
+            throw new InvalidOperationException("Phần trăm giảm không được vượt quá 100.");
     }
 
     private static void ApplyVoucherTemplate(VoucherTemplate template, UpsertVoucherTemplateRequest req)
@@ -796,11 +796,11 @@ public class LoyaltyService
 
     private static void ValidateExchangeOption(UpsertVoucherExchangeOptionRequest req)
     {
-        if (string.IsNullOrWhiteSpace(req.Name)) throw new InvalidOperationException("Ten goi doi la bat buoc.");
-        if (req.PointsRequired <= 0) throw new InvalidOperationException("Diem can doi phai lon hon 0.");
-        if (req.ValidDays <= 0) throw new InvalidOperationException("So ngay hieu luc phai lon hon 0.");
+        if (string.IsNullOrWhiteSpace(req.Name)) throw new InvalidOperationException("Tên gói đổi là bắt buộc.");
+        if (req.PointsRequired <= 0) throw new InvalidOperationException("Điểm cần đổi phải lớn hơn 0.");
+        if (req.ValidDays <= 0) throw new InvalidOperationException("Số ngày hiệu lực phải lớn hơn 0.");
         if (req.StartAt.HasValue && req.EndAt.HasValue && req.StartAt.Value >= req.EndAt.Value)
-            throw new InvalidOperationException("Thoi gian bat dau phai nho hon thoi gian ket thuc.");
+            throw new InvalidOperationException("Thời gian bắt đầu phải nhỏ hơn thời gian kết thúc.");
     }
 
     private static void ApplyExchangeOption(VoucherExchangeOption option, UpsertVoucherExchangeOptionRequest req)
@@ -819,12 +819,12 @@ public class LoyaltyService
     private static void ValidateExchangeOptionAvailable(VoucherExchangeOption option)
     {
         var now = DateTimeOffset.UtcNow;
-        if (!option.IsActive) throw new InvalidOperationException("Goi doi voucher da ngung hoat dong.");
-        if (!option.VoucherTemplate.IsActive) throw new InvalidOperationException("Voucher da ngung hoat dong.");
-        if (option.StartAt.HasValue && option.StartAt.Value > now) throw new InvalidOperationException("Goi doi voucher chua bat dau.");
-        if (option.EndAt.HasValue && option.EndAt.Value < now) throw new InvalidOperationException("Goi doi voucher da ket thuc.");
+        if (!option.IsActive) throw new InvalidOperationException("Gói đổi voucher đã ngưng hoạt động.");
+        if (!option.VoucherTemplate.IsActive) throw new InvalidOperationException("Voucher đã ngưng hoạt động.");
+        if (option.StartAt.HasValue && option.StartAt.Value > now) throw new InvalidOperationException("Gói đổi voucher chưa bắt đầu.");
+        if (option.EndAt.HasValue && option.EndAt.Value < now) throw new InvalidOperationException("Gói đổi voucher đã kết thúc.");
         if (option.QuantityLimit.HasValue && option.RedeemedCount >= option.QuantityLimit.Value)
-            throw new InvalidOperationException("Goi doi voucher da het so luong.");
+            throw new InvalidOperationException("Gói đổi voucher đã hết số lượng.");
     }
 
     private async Task<IReadOnlyList<Guid>> ResolveCampaignUserIdsAsync(
@@ -839,34 +839,34 @@ public class LoyaltyService
             VoucherCampaignAudienceType.ALL_USERS => await _loyalty.GetActiveUserIdsAsync(ct),
             VoucherCampaignAudienceType.TIER_CODES => await ResolveTierCodesAsync(req.TierCodes, ct),
             VoucherCampaignAudienceType.MIN_TIER_LEVEL => await ResolveMinTierLevelAsync(req.MinTierLevel, ct),
-            _ => throw new InvalidOperationException("Kieu audience khong hop le.")
+            _ => throw new InvalidOperationException("Kiểu khách hàng không hợp lệ.")
         };
     }
 
     private async Task<IReadOnlyList<Guid>> ResolveOneUserAsync(Guid? userId, CancellationToken ct)
     {
-        if (!userId.HasValue) throw new InvalidOperationException("UserId la bat buoc khi phat voucher cho 1 user.");
+        if (!userId.HasValue) throw new InvalidOperationException("UserId là bắt buộc khi phát voucher cho 1 user.");
         return await _loyalty.GetActiveUserIdsByIdsAsync(new[] { userId.Value }, ct);
     }
 
     private async Task<IReadOnlyList<Guid>> ResolveSelectedUsersAsync(Guid[]? userIds, CancellationToken ct)
     {
         if (userIds == null || userIds.Length == 0)
-            throw new InvalidOperationException("UserIds la bat buoc khi phat voucher cho nhom user duoc chon.");
+            throw new InvalidOperationException("UserIds là bắt buộc khi phát voucher cho nhóm người dùng được chọn.");
         return await _loyalty.GetActiveUserIdsByIdsAsync(userIds, ct);
     }
 
     private async Task<IReadOnlyList<Guid>> ResolveTierCodesAsync(string[]? tierCodes, CancellationToken ct)
     {
         if (tierCodes == null || tierCodes.Length == 0)
-            throw new InvalidOperationException("TierCodes la bat buoc khi phat voucher theo hang thanh vien.");
+            throw new InvalidOperationException("TierCodes là bắt buộc khi phát voucher theo hạng thành viên.");
         return await _loyalty.GetActiveUserIdsByTierCodesAsync(tierCodes.Select(NormalizeCode), ct);
     }
 
     private async Task<IReadOnlyList<Guid>> ResolveMinTierLevelAsync(int? minTierLevel, CancellationToken ct)
     {
         if (!minTierLevel.HasValue)
-            throw new InvalidOperationException("MinTierLevel la bat buoc khi phat voucher theo hang toi thieu.");
+            throw new InvalidOperationException("MinTierLevel là bắt buộc khi phát voucher theo hạng tối thiểu.");
         return await _loyalty.GetActiveUserIdsByMinTierLevelAsync(minTierLevel.Value, ct);
     }
 

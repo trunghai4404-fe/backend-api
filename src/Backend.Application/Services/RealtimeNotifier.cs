@@ -69,4 +69,28 @@ public class RealtimeNotifier : IRealtimeNotifier
             "Session ended pushed: Session={SessionId}, State={State}, Reason={Reason}, Invoice={InvoiceId}, Payable={PayableAmount}",
             sessionId, sessionState, stopReason, invoiceId, payableAmount);
     }
+
+    public async Task NotifyChargingStartBlockedAsync(
+        Guid userId,
+        int unpaidInvoiceCount,
+        int unpaidInvoiceLimit,
+        string message,
+        CancellationToken ct)
+    {
+        var payload = new
+        {
+            UserId = userId,
+            ReasonCode = "UNPAID_INVOICE_LIMIT_REACHED",
+            Message = message,
+            UnpaidInvoiceCount = unpaidInvoiceCount,
+            UnpaidInvoiceLimit = unpaidInvoiceLimit,
+            Timestamp = DateTime.UtcNow
+        };
+
+        await _hubContext.SendChargingStartBlockedToUserAsync(userId.ToString(), payload, ct);
+
+        _logger.LogInformation(
+            "Charging start blocked pushed: User={UserId}, UnpaidInvoices={UnpaidInvoiceCount}, Limit={UnpaidInvoiceLimit}",
+            userId, unpaidInvoiceCount, unpaidInvoiceLimit);
+    }
 }

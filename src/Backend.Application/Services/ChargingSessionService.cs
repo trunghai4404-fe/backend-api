@@ -16,6 +16,7 @@ public class ChargingSessionService
     private readonly IUserRepository _users;
     private readonly IPaymentTransactionRepository _payments;
     private readonly ChargerQrTokenService _qrTokenService;
+    private readonly ChargingStartGuardService _startGuard;
 
     public ChargingSessionService(
         IChargingSessionRepository sessions,
@@ -26,7 +27,8 @@ public class ChargingSessionService
         IBookingRepository bookings,
         IUserRepository users,
         IPaymentTransactionRepository payments,
-        ChargerQrTokenService qrTokenService)
+        ChargerQrTokenService qrTokenService,
+        ChargingStartGuardService startGuard)
     {
         _sessions = sessions;
         _chargers = chargers;
@@ -37,12 +39,15 @@ public class ChargingSessionService
         _users = users;
         _payments = payments;
         _qrTokenService = qrTokenService;
+        _startGuard = startGuard;
     }
 
     public async Task<SessionDetailResponse> CreateAsync(CreateSessionRequest req, CancellationToken ct)
     {
         var userId = _currentUsers.UserId
             ?? throw new UnauthorizedAccessException("Người dùng chưa đăng nhập.");
+
+        await _startGuard.EnsureCanStartAsync(userId, ct);
 
         var charger = await _chargers.FindByIdAsync(req.ChargerId, ct)
             ?? throw new InvalidOperationException("Charger không tồn tại.");
@@ -170,15 +175,15 @@ public class ChargingSessionService
         if (session == null) return null;
 
         var user = await _users.FindByIdAsync(session.UserId, ct)
-            ?? throw new InvalidOperationException("Nguoi dung khong ton tai.");
+            ?? throw new InvalidOperationException("Người dùng không tồn tại.");
 
         var charger = session.Charger ?? await _chargers.FindByIdAsync(session.ChargerId, ct)
-            ?? throw new InvalidOperationException("Tru sac khong ton tai.");
+            ?? throw new InvalidOperationException("Trụ sạc không tồn tại.");
 
         if (charger.Station == null)
         {
             charger = await _chargers.FindByIdAsync(session.ChargerId, ct)
-                ?? throw new InvalidOperationException("Tru sac khong ton tai.");
+                ?? throw new InvalidOperationException("Trụ sạc không tồn tại.");
         }
 
         var invoice = await _invoices.FindBySessionIdAsync(id, ct);
@@ -383,7 +388,7 @@ public class ChargingSessionService
                 booking.BookingCode,
                 invoice.PaidAt.HasValue ? ToUtcOffset(invoice.PaidAt.Value) : invoice.UpdatedAt,
                 invoice.UpdatedAt,
-                "Hoa don duoc tat toan bang phi booking da khau tru."
+                "Hóa đơn đã được thanh toán bằng phí đặt chỗ."
             );
         }
 
@@ -400,7 +405,7 @@ public class ChargingSessionService
                 null,
                 null,
                 invoice.UpdatedAt,
-                "Hoa don chua duoc thanh toan."
+                "Hóa đơn chưa được thanh toán."
             );
         }
 

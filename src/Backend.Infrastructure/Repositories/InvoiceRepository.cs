@@ -51,6 +51,11 @@ public class InvoiceRepository : IInvoiceRepository
         return (items, total);
     }
 
+    public Task<int> CountUnpaidByUserAsync(Guid userId, CancellationToken ct)
+    {
+        return _db.Invoices.CountAsync(x => x.UserId == userId && x.Status == InvoiceStatus.UNPAID, ct);
+    }
+
     public async Task AddAsync(Invoice invoice, CancellationToken ct)
         => await _db.Invoices.AddAsync(invoice, ct);
 
