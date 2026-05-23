@@ -1,5 +1,6 @@
 using Backend.Application.DTOs.Mqtt;
 using Backend.Application.Interfaces;
+using Backend.Application.Services;
 using Backend.Domain.Entities;
 
 namespace Backend.Application.Mqtt.Handlers;
@@ -10,17 +11,20 @@ public class HeartbeatHandler : IHeartbeatHandler
     private readonly IChargerHeartbeatRepository _hb;
     private readonly IChargingSessionRepository _sessions;
     private readonly IBookingRepository _bookings;
+    private readonly RawSignalSamplingService _sampling;
 
     public HeartbeatHandler(
         IChargerRepository chargers, 
         IChargerHeartbeatRepository hb,
         IChargingSessionRepository sessions,
-        IBookingRepository bookings)
+        IBookingRepository bookings,
+        RawSignalSamplingService sampling)
     {
         _chargers = chargers;
         _hb = hb;
         _sessions = sessions;
         _bookings = bookings;
+        _sampling = sampling;
     }
 
     public async Task HandleAsync(string chargerCode, HeartbeatMsg msg, CancellationToken ct)
@@ -76,13 +80,16 @@ public class HeartbeatHandler : IHeartbeatHandler
             }
         }
 
-        await _hb.AddAsync(new ChargerHeartbeat
+        if (_sampling.ShouldPersistHeartbeat(charger.Id, ts, msg.Status))
         {
-            ChargerId = charger.Id,
-            Ts = ts,
-            DeviceStatus = msg.Status,  // "ONLINE" / "OFFLINE"
-            Rssi = msg.Rssi,    // dBm, e.g. -80
-        }, ct);
+            await _hb.AddAsync(new ChargerHeartbeat
+            {
+                ChargerId = charger.Id,
+                Ts = ts,
+                DeviceStatus = msg.Status,  // "ONLINE" / "OFFLINE"
+                Rssi = msg.Rssi,    // dBm, e.g. -80
+            }, ct);
+        }
 
         await _chargers.SaveChangesAsync(ct);
     }

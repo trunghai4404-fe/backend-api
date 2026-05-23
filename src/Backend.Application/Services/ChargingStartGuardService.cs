@@ -7,30 +7,44 @@ public class ChargingStartGuardService
     public const int UnpaidInvoiceLimit = 3;
 
     private readonly IInvoiceRepository _invoices;
+    private readonly IChargingSessionRepository _sessions;
     private readonly IRealtimeNotifier _notifier;
 
     public ChargingStartGuardService(
         IInvoiceRepository invoices,
+        IChargingSessionRepository sessions,
         IRealtimeNotifier notifier)
     {
         _invoices = invoices;
+        _sessions = sessions;
         _notifier = notifier;
     }
 
-    public async Task<ChargingStartGuardResult> CheckAsync(Guid userId, CancellationToken ct)
+    public async Task<ChargingStartGuardResult> CheckAsync(
+        Guid userId,
+        CancellationToken ct,
+        Guid? excludedSessionId = null)
     {
         var unpaidInvoiceCount = await _invoices.CountUnpaidByUserAsync(userId, ct);
-        var isBlocked = unpaidInvoiceCount >= UnpaidInvoiceLimit;
-        var message = isBlocked
-            ? $"Bạn đang có {unpaidInvoiceCount} hóa đơn chưa thanh toán. Vui lòng thanh toán trước khi bắt đầu phiên sạc mới."
-            : string.Empty;
+        if (unpaidInvoiceCount >= UnpaidInvoiceLimit)
+        {
+            var message = $"Bạn đang có {unpaidInvoiceCount} hóa đơn chưa thanh toán. Vui lòng thanh toán trước khi đặt chỗ hoặc bắt đầu phiên sạc mới.";
+            return new ChargingStartGuardResult(true, unpaidInvoiceCount, UnpaidInvoiceLimit, false, message);
+        }
 
-        return new ChargingStartGuardResult(isBlocked, unpaidInvoiceCount, UnpaidInvoiceLimit, message);
+        var hasOpenSession = await _sessions.HasOpenSessionByUserAsync(userId, excludedSessionId, ct);
+        if (hasOpenSession)
+        {
+            const string message = "Bạn đang có một phiên sạc chưa kết thúc. Vui lòng hoàn tất phiên hiện tại trước khi đặt chỗ hoặc bắt đầu phiên sạc mới.";
+            return new ChargingStartGuardResult(true, unpaidInvoiceCount, UnpaidInvoiceLimit, true, message);
+        }
+
+        return new ChargingStartGuardResult(false, unpaidInvoiceCount, UnpaidInvoiceLimit, false, string.Empty);
     }
 
-    public async Task EnsureCanStartAsync(Guid userId, CancellationToken ct)
+    public async Task EnsureCanStartAsync(Guid userId, CancellationToken ct, Guid? excludedSessionId = null)
     {
-        var result = await CheckAsync(userId, ct);
+        var result = await CheckAsync(userId, ct, excludedSessionId);
         if (!result.IsBlocked)
         {
             return;
@@ -60,4 +74,5 @@ public record ChargingStartGuardResult(
     bool IsBlocked,
     int UnpaidInvoiceCount,
     int UnpaidInvoiceLimit,
+    bool HasOpenSession,
     string Message);

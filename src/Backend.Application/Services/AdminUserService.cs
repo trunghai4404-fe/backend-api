@@ -28,6 +28,7 @@ public class AdminUserService
             u.FullName,
             u.IsVerified,
             u.IsActive,
+            u.LastLoginAt,
             u.Roles.Select(r => r.Role.ToString()).ToArray(),
             MapVehicleModel(u.VehicleModel)
         )).ToList();
@@ -43,6 +44,7 @@ public class AdminUserService
         return new AdminUserDetail(
             u.Id, u.Phone, u.Email, u.FullName,
             u.IsVerified, u.IsActive,
+            u.LastLoginAt,
             roles,
             MapVehicleModel(u.VehicleModel)
         );
@@ -61,9 +63,12 @@ public class AdminUserService
         return new UserRolesResponse(u.Id, roles);
     }
 
-    public async Task UpdateRolesAsync(Guid id, UpdateUserRolesRequest req, CancellationToken ct)
+    public async Task UpdateRolesAsync(Guid id, Guid actorUserId, UpdateUserRolesRequest req, CancellationToken ct)
     {
         var u = await _users.FindByIdAsync(id, ct) ?? throw new InvalidOperationException("User không tồn tại.");
+
+        if (u.Id == actorUserId)
+            throw new UnauthorizedAccessException("Admin không được tự cập nhật quyền của chính mình.");
 
         if (req.Roles is null || req.Roles.Length == 0)
             throw new InvalidOperationException("Danh sách role không được rỗng.");

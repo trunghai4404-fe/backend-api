@@ -25,6 +25,7 @@ public interface IChargingSessionRepository
         CancellationToken ct
     );
     Task<Dictionary<SessionState, int>> GetStateSummaryAsync(CancellationToken ct);
+    Task<bool> HasOpenSessionByUserAsync(Guid userId, Guid? excludedSessionId, CancellationToken ct);
     Task AddAsync(ChargingSession session, CancellationToken ct);
     Task DeleteAsync(Guid id, CancellationToken ct);
     Task SaveChangesAsync(CancellationToken ct);

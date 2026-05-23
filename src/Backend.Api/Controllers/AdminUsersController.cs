@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Backend.Application.DTOs.Admin;
 using Backend.Application.DTOs.Common;
 using Backend.Application.Services;
@@ -30,6 +31,14 @@ public class AdminUsersController : ControllerBase
     }
 
     // GET /api/v1/admin/users/{id}
+    [HttpGet("me")]
+    public async Task<IActionResult> GetMe(CancellationToken ct)
+    {
+        var res = await _admin.GetUserAsync(GetUserId(), ct);
+        return Ok(ApiResponse.Ok(res));
+    }
+
+    // GET /api/v1/admin/users/{id}
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> Get(Guid id, CancellationToken ct)
     {
@@ -57,7 +66,22 @@ public class AdminUsersController : ControllerBase
     [HttpPut("{id:guid}/roles")]
     public async Task<IActionResult> UpdateRoles(Guid id, UpdateUserRolesRequest req, CancellationToken ct)
     {
-        await _admin.UpdateRolesAsync(id, req, ct);
+        var actorUserId = GetUserId();
+        if (id == actorUserId)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, ApiResponse.Fail(
+                "Admin không được tự cập nhật quyền của chính mình.",
+                "SELF_ROLE_UPDATE_FORBIDDEN"));
+        }
+
+        await _admin.UpdateRolesAsync(id, actorUserId, req, ct);
         return Ok(ApiResponse.Ok("Cập nhật role thành công."));
+    }
+
+    private Guid GetUserId()
+    {
+        var sub = User.FindFirstValue(ClaimTypes.NameIdentifier)
+               ?? User.FindFirstValue("sub");
+        return Guid.Parse(sub!);
     }
 }

@@ -12,19 +12,22 @@ public class TelemetryService
     private readonly IChargingSessionRepository _sessions;
     private readonly IChargingTelemetryRepository _telemetry;
     private readonly IChargerCommandRepository _commands;
+    private readonly RawSignalSamplingService _sampling;
 
     public TelemetryService(
         IUnitOfWork uow,
         IChargerRepository chargers,
         IChargingSessionRepository sessions,
         IChargingTelemetryRepository telemetry,
-        IChargerCommandRepository commands)
+        IChargerCommandRepository commands,
+        RawSignalSamplingService sampling)
     {
         _uow = uow;
         _chargers = chargers;
         _sessions = sessions;
         _telemetry = telemetry;
         _commands = commands;
+        _sampling = sampling;
     }
 
     public async Task IngestAsync(string chargerCode, TelemetryIngestRequest req, CancellationToken ct)
@@ -45,20 +48,24 @@ public class TelemetryService
             // vẫn có thể lưu telemetry để audit nếu muốn
         }
 
-        var t = new ChargingTelemetry
+        var isActive = session.State == SessionState.RUNNING || session.State == SessionState.PAUSED;
+        if (_sampling.ShouldPersistTelemetry(session.Id, req.Ts, state: null, isActive))
         {
-            ChargerId = charger.Id,
-            SessionId = session.Id,
-            Ts = req.Ts,
-            EnergyWhTotal = req.EnergyWhTotal,
-            Voltage = req.Voltage,
-            Current = req.Current,
-            PowerW = req.PowerW,
-            TemperatureC = req.TemperatureC,
-            PayloadJson = req.PayloadJson
-        };
+            var t = new ChargingTelemetry
+            {
+                ChargerId = charger.Id,
+                SessionId = session.Id,
+                Ts = req.Ts,
+                EnergyWhTotal = req.EnergyWhTotal,
+                Voltage = req.Voltage,
+                Current = req.Current,
+                PowerW = req.PowerW,
+                TemperatureC = req.TemperatureC,
+                PayloadJson = req.PayloadJson
+            };
 
-        await _telemetry.AddAsync(t, ct);
+            await _telemetry.AddAsync(t, ct);
+        }
 
         // delta calculation
         decimal deltaWh = 0m;

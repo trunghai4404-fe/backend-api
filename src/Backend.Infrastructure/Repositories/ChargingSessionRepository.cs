@@ -10,6 +10,14 @@ namespace Backend.Infrastructure.Repositories;
 public class ChargingSessionRepository : IChargingSessionRepository
 {
     private readonly AppDbContext _db;
+    private static readonly SessionState[] OpenSessionStates =
+    [
+        SessionState.CREATED,
+        SessionState.RUNNING,
+        SessionState.PAUSED,
+        SessionState.STOPPED
+    ];
+
     public ChargingSessionRepository(AppDbContext db)
     {
         _db = db;
@@ -123,6 +131,20 @@ public class ChargingSessionRepository : IChargingSessionRepository
         }
 
         return summary;
+    }
+
+    public Task<bool> HasOpenSessionByUserAsync(Guid userId, Guid? excludedSessionId, CancellationToken ct)
+    {
+        var query = _db.ChargingSessions
+            .AsNoTracking()
+            .Where(x => x.UserId == userId && OpenSessionStates.Contains(x.State));
+
+        if (excludedSessionId.HasValue)
+        {
+            query = query.Where(x => x.Id != excludedSessionId.Value);
+        }
+
+        return query.AnyAsync(ct);
     }
 
     public async Task AddAsync(ChargingSession session, CancellationToken ct)

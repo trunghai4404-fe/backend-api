@@ -131,6 +131,7 @@ builder.Services.AddScoped<NotificationService>();
 builder.Services.AddScoped<LoyaltyService>();
 builder.Services.AddScoped<AnalyticsService>();
 builder.Services.AddScoped<PricingService>();
+builder.Services.AddSingleton<RawSignalSamplingService>();
 builder.Services.AddHttpContextAccessor();
 
 builder.Services.AddScoped<IUserRepository, UserRepository>();
@@ -175,6 +176,7 @@ builder.Services.AddSingleton<IMqttPublisher, MqttPublisher>();
 builder.Services.AddHostedService<MqttWorker>();
 builder.Services.AddHostedService<BookingTimeoutWorker>(); // Booking timeout check mỗi 30s
 builder.Services.AddHostedService<ChargerOfflineWorker>(); // Charger offline check mỗi 1 phút
+builder.Services.AddHostedService<RawSignalCleanupWorker>(); // Raw heartbeat/telemetry retention cleanup
 builder.Services.AddHostedService<ScheduledNotificationWorker>(); // Scheduled notification delivery
 
 // Dispatcher + handlers

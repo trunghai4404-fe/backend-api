@@ -55,7 +55,7 @@ public class CommandService
             ?? throw new InvalidOperationException("Charger không tồn tại.");
 
         if (type == CommandType.START)
-            await _startGuard.EnsureCanStartAsync(session.UserId, ct);
+            await _startGuard.EnsureCanStartAsync(session.UserId, ct, session.Id);
 
         if (type == CommandType.START && session.State != SessionState.CREATED && session.State != SessionState.PAUSED)
             throw new InvalidOperationException("Không thể START ở trạng thái hiện tại.");
@@ -159,7 +159,7 @@ public class CommandService
             switch (cmd.Type)
             {
                 case CommandType.START:
-                    var startGuardResult = await _startGuard.CheckAsync(session.UserId, ct);
+                    var startGuardResult = await _startGuard.CheckAsync(session.UserId, ct, session.Id);
                     if (startGuardResult.IsBlocked)
                     {
                         cmd.Status = CommandStatus.FAILED;

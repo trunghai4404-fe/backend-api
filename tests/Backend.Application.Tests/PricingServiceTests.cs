@@ -110,7 +110,7 @@ public class PricingServiceTests
             new FakeUserRepository(),
             new FakePaymentTransactionRepository(),
             new ChargerQrTokenService(config),
-            new ChargingStartGuardService(invoiceRepo, new FakeRealtimeNotifier()),
+            new ChargingStartGuardService(invoiceRepo, sessionRepo, new FakeRealtimeNotifier()),
             pricingService);
 
         await service.CreateAsync(new(Guid.NewGuid(), 100000m), CancellationToken.None);
@@ -297,6 +297,14 @@ public class PricingServiceTests
         public Task<(IReadOnlyList<ChargingSession> sessions, long total)> SearchAsync(Guid? userId, Guid? chargerId, SessionState? state, DateTime? from, DateTime? to, int page, int pageSize, CancellationToken ct) => throw new NotImplementedException();
         public Task<(decimal totalEnergyKwh, decimal totalPaidAmount)> GetTotalsAsync(Guid? userId, Guid? chargerId, SessionState? state, DateTime? from, DateTime? to, CancellationToken ct) => throw new NotImplementedException();
         public Task<Dictionary<SessionState, int>> GetStateSummaryAsync(CancellationToken ct) => throw new NotImplementedException();
+        public Task<bool> HasOpenSessionByUserAsync(Guid userId, Guid? excludedSessionId, CancellationToken ct)
+            => Task.FromResult(Items.Any(x =>
+                x.UserId == userId
+                && x.Id != excludedSessionId
+                && (x.State == SessionState.CREATED
+                    || x.State == SessionState.RUNNING
+                    || x.State == SessionState.PAUSED
+                    || x.State == SessionState.STOPPED)));
         public Task DeleteAsync(Guid id, CancellationToken ct) => throw new NotImplementedException();
     }
 

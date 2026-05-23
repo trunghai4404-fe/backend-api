@@ -43,6 +43,8 @@ public class BookingService
         CreateBookingRequest req,
         CancellationToken ct)
     {
+        await _startGuard.EnsureCanStartAsync(userId, ct);
+
         var charger = await _chargerRepo.FindByIdAsync(req.ChargerId, ct)
             ?? throw new InvalidOperationException("Trụ sạc không tồn tại.");
 

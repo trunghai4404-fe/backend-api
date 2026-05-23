@@ -1,8 +1,8 @@
 using Backend.Application.DTOs.Mqtt;
 using Backend.Application.Interfaces;
-using Backend.Domain.Enums;
-using Backend.Domain.Entities;
 using Backend.Application.Services;
+using Backend.Domain.Entities;
+using Backend.Domain.Enums;
 using Microsoft.Extensions.Logging;
 
 namespace Backend.Application.Mqtt.Handlers;
@@ -20,6 +20,7 @@ public class TelemetryHandler : ITelemetryHandler
     private readonly CommandService _commandService;
     private readonly ILogger<TelemetryHandler> _logger;
     private readonly LoyaltyService _loyalty;
+    private readonly RawSignalSamplingService _sampling;
 
     public TelemetryHandler(
         IChargerRepository chargers,
@@ -32,7 +33,8 @@ public class TelemetryHandler : ITelemetryHandler
         IRealtimeNotifier notifier,
         CommandService commandService,
         ILogger<TelemetryHandler> logger,
-        LoyaltyService loyalty)
+        LoyaltyService loyalty,
+        RawSignalSamplingService sampling)
     {
         _chargers = chargers;
         _sessions = sessions;
@@ -45,6 +47,7 @@ public class TelemetryHandler : ITelemetryHandler
         _commandService = commandService;
         _logger = logger;
         _loyalty = loyalty;
+        _sampling = sampling;
     }
 
     public async Task HandleAsync(string chargerCode, TelemetryMsg msg, CancellationToken ct)
@@ -57,35 +60,37 @@ public class TelemetryHandler : ITelemetryHandler
 
         if (session.ChargerId != charger.Id) return;
 
+        var ts = (msg.Ts ?? DateTimeOffset.UtcNow).UtcDateTime;
+        var wasActive = session.State == SessionState.RUNNING || session.State == SessionState.PAUSED;
 
-        // lưu telemetry
-        await _telemetry.AddAsync(new ChargingTelemetry
+        if (_sampling.ShouldPersistTelemetry(session.Id, ts, msg.State, wasActive))
         {
-            ChargerId = charger.Id,
-            SessionId = session.Id,
-            Ts = (msg.Ts ?? DateTimeOffset.UtcNow).UtcDateTime,
-            Voltage = msg.Voltage,
-            Current = msg.Current,
-            PowerW = msg.PowerW,
-            EnergyWhTotal = msg.EnergyWhTotal,
-            TemperatureC = msg.TemperatureC,
-            PayloadJson = msg.PayloadJson
-        }, ct);
+            await _telemetry.AddAsync(new ChargingTelemetry
+            {
+                ChargerId = charger.Id,
+                SessionId = session.Id,
+                Ts = ts,
+                Voltage = msg.Voltage,
+                Current = msg.Current,
+                PowerW = msg.PowerW,
+                EnergyWhTotal = msg.EnergyWhTotal,
+                TemperatureC = msg.TemperatureC,
+                PayloadJson = msg.PayloadJson
+            }, ct);
+        }
 
-        // update lastSeen
         charger.LastSeenAt = DateTime.UtcNow;
 
-        // delta
         decimal deltaWh = 0m;
         if (session.LastEnergyWhTotal.HasValue)
         {
             deltaWh = msg.EnergyWhTotal - session.LastEnergyWhTotal.Value;
             if (deltaWh < 0) deltaWh = 0;
         }
+
         session.LastEnergyWhTotal = msg.EnergyWhTotal;
 
         var deltaKwh = deltaWh / 1000m;
-        var wasActive = session.State == SessionState.RUNNING || session.State == SessionState.PAUSED;
         if (wasActive)
         {
             session.EnergyKwh += deltaKwh;
@@ -97,7 +102,6 @@ public class TelemetryHandler : ITelemetryHandler
         var stopReason = "UNKNOWN";
         DateTime? endedAt = null;
 
-        // update state when push button on charger
         if (msg.State == "RUNNING" && session.State == SessionState.PAUSED)
             session.State = SessionState.RUNNING;
         else if (msg.State == "PAUSED" && session.State == SessionState.RUNNING)
@@ -134,7 +138,7 @@ public class TelemetryHandler : ITelemetryHandler
             }
             catch (Exception ex)
             {
-                _logger.LogWarning("Không thể gửi lệnh STOP tự động: {Msg}", ex.Message);
+                _logger.LogWarning("Cannot queue automatic STOP command: {Msg}", ex.Message);
             }
         }
 
@@ -153,7 +157,6 @@ public class TelemetryHandler : ITelemetryHandler
                 ct);
         }
 
-        // realtime: group theo session
         await _notifier.NotifyTelemetryAsync(
             session.Id,
             chargerCode,

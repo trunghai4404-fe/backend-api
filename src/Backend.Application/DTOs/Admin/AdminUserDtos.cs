@@ -10,6 +10,7 @@ public record AdminUserListItem(
     string? FullName,
     bool IsVerified,
     bool IsActive,
+    DateTimeOffset? LastLoginAt,
     string[] Roles,
     VehicleModelResponse? VehicleModel
 );
@@ -20,6 +21,7 @@ public record AdminUserDetail(
     string? FullName,
     bool IsVerified,
     bool IsActive,
+    DateTimeOffset? LastLoginAt,
     string[] Roles,
     VehicleModelResponse? VehicleModel
 );
