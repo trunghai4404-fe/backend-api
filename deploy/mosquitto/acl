@@ -1,0 +1,30 @@
+# Backend worker — full access
+user backend-api
+topic readwrite chargers/#
+
+# ESP32 CHG_001
+user CHG_001
+topic write chargers/CHG_001/heartbeat
+topic write chargers/CHG_001/telemetry
+topic write chargers/CHG_001/commands/ack
+topic read  chargers/CHG_001/commands
+topic write chargers/CHG_001/qr/request
+topic read chargers/CHG_001/qr/token
+
+# ESP32 CHG_002
+user CHG_002
+topic write chargers/CHG_002/heartbeat
+topic write chargers/CHG_002/telemetry
+topic write chargers/CHG_002/commands/ack
+topic read  chargers/CHG_002/commands
+topic write chargers/CHG_002/qr/request
+topic read chargers/CHG_002/qr/token
+
+# ESP32 CHG_003
+user CHG_003
+topic write chargers/CHG_003/heartbeat
+topic write chargers/CHG_003/telemetry
+topic write chargers/CHG_003/commands/ack
+topic read  chargers/CHG_003/commands
+topic write chargers/CHG_003/qr/request
+topic read chargers/CHG_003/qr/token

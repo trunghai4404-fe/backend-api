@@ -37,8 +37,8 @@ Create the Mosquitto password file:
 set -a
 . ./.env
 set +a
-touch mosquitto/passwd
-docker run --rm -v "$PWD/mosquitto:/mosquitto/config" eclipse-mosquitto:2 mosquitto_passwd -b /mosquitto/config/passwd "$MQTT_USERNAME" "$MQTT_PASSWORD"
+touch deploy/mosquitto/passwd
+docker run --rm -v "$PWD/deploy/mosquitto:/mosquitto/config" eclipse-mosquitto:2 mosquitto_passwd -b /mosquitto/config/passwd "$MQTT_USERNAME" "$MQTT_PASSWORD"
 ```
 
 Put your Firebase service account at:
