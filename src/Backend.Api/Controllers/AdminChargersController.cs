@@ -10,7 +10,7 @@ namespace Backend.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/admin/chargers")]
-[Authorize(Roles = "ADMIN")]
+[Authorize(Roles = "ADMIN,OPERATOR")]
 public class AdminChargersController : ControllerBase
 {
     private readonly ChargerService _chargers;
