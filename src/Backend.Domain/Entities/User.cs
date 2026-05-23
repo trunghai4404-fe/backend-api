@@ -10,6 +10,7 @@ public class User : BaseEntity
     public string? Email { get; set; }
     public string? PendingEmail { get; set; }
     public string? FullName { get; set; }
+    public string? AvatarUrl { get; set; }
     public string PasswordHash { get; set; } = default!;
     public bool IsVerified { get; set; }
     public bool IsActive { get; set; } = true;

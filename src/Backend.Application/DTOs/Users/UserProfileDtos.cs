@@ -8,6 +8,7 @@ public record UserMeResponse(
     string? Phone,
     string? Email,
     string? FullName,
+    string? AvatarUrl,
     bool IsVerified,
     bool IsActive,
     string[] Roles,

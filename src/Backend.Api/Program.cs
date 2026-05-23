@@ -131,6 +131,7 @@ builder.Services.AddScoped<NotificationService>();
 builder.Services.AddScoped<LoyaltyService>();
 builder.Services.AddScoped<AnalyticsService>();
 builder.Services.AddScoped<PricingService>();
+builder.Services.AddScoped<ImageStorageService>();
 builder.Services.AddSingleton<RawSignalSamplingService>();
 builder.Services.AddHttpContextAccessor();
 

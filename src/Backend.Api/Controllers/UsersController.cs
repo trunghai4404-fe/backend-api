@@ -5,6 +5,7 @@ using Backend.Application.DTOs.ChargingSessions;
 using Backend.Application.Services;
 using Backend.Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Backend.Application.DTOs.Auth;
 
@@ -43,6 +44,39 @@ public class UsersController : ControllerBase
 
         await _users.UpdateMeAsync(userId, req, ct);
         return Ok(ApiResponse.Ok("Đã gửi yêu cầu cập nhật. Vui lòng xác thực OTP để hoàn tất."));
+    }
+
+    [HttpPost("me/avatar")]
+    [Consumes("multipart/form-data")]
+    public async Task<IActionResult> UploadMyAvatar(IFormFile file, CancellationToken ct)
+    {
+        try
+        {
+            var res = await _users.UploadMyAvatarAsync(GetUserId(), file, ct);
+            return Ok(ApiResponse.Ok(res, "Cập nhật ảnh đại diện thành công."));
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(ApiResponse.Fail(ex.Message, "INVALID_FILE"));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return NotFound(ApiResponse.Fail(ex.Message, "NOT_FOUND"));
+        }
+    }
+
+    [HttpDelete("me/avatar")]
+    public async Task<IActionResult> RemoveMyAvatar(CancellationToken ct)
+    {
+        try
+        {
+            var res = await _users.RemoveMyAvatarAsync(GetUserId(), ct);
+            return Ok(ApiResponse.Ok(res, "Đã gỡ ảnh đại diện."));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return NotFound(ApiResponse.Fail(ex.Message, "NOT_FOUND"));
+        }
     }
 
     [HttpGet("me/charging-sessions")]

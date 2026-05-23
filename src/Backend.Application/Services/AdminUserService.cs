@@ -26,6 +26,7 @@ public class AdminUserService
             u.Phone,
             u.Email,
             u.FullName,
+            u.AvatarUrl,
             u.IsVerified,
             u.IsActive,
             u.LastLoginAt,
@@ -43,6 +44,7 @@ public class AdminUserService
 
         return new AdminUserDetail(
             u.Id, u.Phone, u.Email, u.FullName,
+            u.AvatarUrl,
             u.IsVerified, u.IsActive,
             u.LastLoginAt,
             roles,

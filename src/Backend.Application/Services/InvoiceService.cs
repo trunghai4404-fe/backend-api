@@ -192,6 +192,7 @@ public class InvoiceService
             user.Phone,
             user.Email,
             user.FullName,
+            user.AvatarUrl,
             user.IsVerified,
             user.IsActive,
             await _userRepo.GetUserRolesAsync(user.Id, ct),

@@ -19,6 +19,7 @@ public class UserConfig : IEntityTypeConfiguration<User>
         b.Property(x => x.PendingEmail).HasColumnName("pending_email").HasMaxLength(255);
 
         b.Property(x => x.FullName).HasColumnName("full_name").HasMaxLength(255);
+        b.Property(x => x.AvatarUrl).HasColumnName("avatar_url").HasMaxLength(500);
         b.Property(x => x.PasswordHash).HasColumnName("password_hash").IsRequired();
 
         b.Property(x => x.IsVerified).HasColumnName("is_verified");
@@ -41,4 +42,4 @@ public class UserConfig : IEntityTypeConfiguration<User>
             .OnDelete(DeleteBehavior.SetNull)
             .IsRequired(false);
     }
-}
+}

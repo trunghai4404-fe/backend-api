@@ -1,6 +1,7 @@
 using Backend.Application.DTOs.Vehicles;
 using Backend.Application.Interfaces;
 using Backend.Domain.Entities;
+using Microsoft.AspNetCore.Http;
 
 namespace Backend.Application.Services;
 
@@ -12,15 +13,18 @@ public class VehicleService
     private readonly IVehicleModelRepository _vehicleRepo;
     private readonly IUserRepository _userRepo;
     private readonly IChargerRepository _chargerRepo;
+    private readonly ImageStorageService _images;
 
     public VehicleService(
         IVehicleModelRepository vehicleRepo,
         IUserRepository userRepo,
-        IChargerRepository chargerRepo)
+        IChargerRepository chargerRepo,
+        ImageStorageService images)
     {
         _vehicleRepo = vehicleRepo;
         _userRepo = userRepo;
         _chargerRepo = chargerRepo;
+        _images = images;
     }
 
     // =============================================
@@ -101,6 +105,37 @@ public class VehicleService
 
         vehicle.ImageUrl = imageUrl;
         await _vehicleRepo.SaveChangesAsync(ct);
+        return Map(vehicle);
+    }
+
+    public async Task<VehicleModelResponse> UploadVehicleImageAsync(
+        Guid id,
+        IFormFile file,
+        CancellationToken ct)
+    {
+        var vehicle = await _vehicleRepo.FindByIdAsync(id, ct)
+            ?? throw new InvalidOperationException("Mẫu xe không tồn tại.");
+
+        var oldImageUrl = vehicle.ImageUrl;
+        var imageUrl = await _images.UploadImageAsync(file, "vehicles", $"vehicle-{id}", ct);
+
+        vehicle.ImageUrl = imageUrl;
+        await _vehicleRepo.SaveChangesAsync(ct);
+        await _images.DeleteImageByUrlAsync(oldImageUrl, ct);
+
+        return Map(vehicle);
+    }
+
+    public async Task<VehicleModelResponse> RemoveVehicleImageAsync(Guid id, CancellationToken ct)
+    {
+        var vehicle = await _vehicleRepo.FindByIdAsync(id, ct)
+            ?? throw new InvalidOperationException("Mẫu xe không tồn tại.");
+
+        var oldImageUrl = vehicle.ImageUrl;
+        vehicle.ImageUrl = null;
+        await _vehicleRepo.SaveChangesAsync(ct);
+        await _images.DeleteImageByUrlAsync(oldImageUrl, ct);
+
         return Map(vehicle);
     }
 
