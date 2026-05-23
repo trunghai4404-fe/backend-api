@@ -18,6 +18,7 @@ public class CommandService
     private readonly IRealtimeNotifier _notifier;
     private readonly LoyaltyService _loyalty;
     private readonly ChargingStartGuardService _startGuard;
+    private readonly PricingService _pricing;
 
     public CommandService(
         IUnitOfWork uow,
@@ -29,7 +30,8 @@ public class CommandService
         IMqttPublisher mqttPublisher,
         IRealtimeNotifier notifier,
         LoyaltyService loyalty,
-        ChargingStartGuardService startGuard)
+        ChargingStartGuardService startGuard,
+        PricingService pricing)
     {
         _uow = uow;
         _sessions = sessions;
@@ -41,6 +43,7 @@ public class CommandService
         _notifier = notifier;
         _loyalty = loyalty;
         _startGuard = startGuard;
+        _pricing = pricing;
     }
 
     public async Task<CommandResponse> QueueAsync(Guid sessionId, CommandType type, CancellationToken ct)
@@ -56,6 +59,17 @@ public class CommandService
 
         if (type == CommandType.START && session.State != SessionState.CREATED && session.State != SessionState.PAUSED)
             throw new InvalidOperationException("Không thể START ở trạng thái hiện tại.");
+
+        if (type == CommandType.START && session.State == SessionState.CREATED)
+        {
+            var pricing = await _pricing.CalculatePriceAsync(session.ChargerId, session.UserId, DateTimeOffset.UtcNow, ct);
+            session.AppliedPricePerKwh = pricing.FinalPricePerKwh;
+            session.PricingSnapshotJson = pricing.PricingSnapshotJson;
+            if (pricing.LogId.HasValue)
+            {
+                await _pricing.AttachCalculationLogToSessionAsync(pricing.LogId.Value, session.Id, ct);
+            }
+        }
 
         if (type == CommandType.PAUSE && session.State != SessionState.RUNNING)
             throw new InvalidOperationException("Chỉ PAUSE khi đang RUNNING.");
@@ -178,6 +192,8 @@ public class CommandService
                     if (endedInvoice == null)
                     {
                         var booking = await _bookings.GetActiveBookingForUserAndChargerAsync(session.UserId, session.ChargerId, ct);
+                        var pricePerKwh = session.AppliedPricePerKwh ?? charger.PricePerKwh;
+                        session.Cost = decimal.Round(session.EnergyKwh * pricePerKwh, 0, MidpointRounding.AwayFromZero);
                         decimal payableAmount = session.Cost;
 
                         if (booking != null)

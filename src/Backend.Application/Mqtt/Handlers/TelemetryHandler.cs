@@ -89,7 +89,8 @@ public class TelemetryHandler : ITelemetryHandler
         if (wasActive)
         {
             session.EnergyKwh += deltaKwh;
-            session.Cost += deltaKwh * charger.PricePerKwh;
+            var pricePerKwh = session.AppliedPricePerKwh ?? charger.PricePerKwh;
+            session.Cost += deltaKwh * pricePerKwh;
         }
 
         Invoice? endedInvoice = null;
@@ -175,6 +176,8 @@ public class TelemetryHandler : ITelemetryHandler
         if (invoice == null)
         {
             var booking = await _bookings.GetActiveBookingForUserAndChargerAsync(session.UserId, session.ChargerId, ct);
+            var pricePerKwh = session.AppliedPricePerKwh ?? charger.PricePerKwh;
+            session.Cost = decimal.Round(session.EnergyKwh * pricePerKwh, 0, MidpointRounding.AwayFromZero);
             decimal payableAmount = session.Cost;
 
             if (booking != null)

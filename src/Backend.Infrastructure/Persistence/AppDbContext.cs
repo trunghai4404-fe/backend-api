@@ -37,6 +37,11 @@ public class AppDbContext : DbContext
     public DbSet<VoucherCampaign> VoucherCampaigns => Set<VoucherCampaign>();
     public DbSet<VoucherExchangeOption> VoucherExchangeOptions => Set<VoucherExchangeOption>();
     public DbSet<VoucherRedemption> VoucherRedemptions => Set<VoucherRedemption>();
+    public DbSet<PricingRule> PricingRules => Set<PricingRule>();
+    public DbSet<PricingTimeWindow> PricingTimeWindows => Set<PricingTimeWindow>();
+    public DbSet<PricingOccupancyRule> PricingOccupancyRules => Set<PricingOccupancyRule>();
+    public DbSet<PricingHoliday> PricingHolidays => Set<PricingHoliday>();
+    public DbSet<PricingCalculationLog> PricingCalculationLogs => Set<PricingCalculationLog>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

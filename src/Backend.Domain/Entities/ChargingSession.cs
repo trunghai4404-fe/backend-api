@@ -24,6 +24,8 @@ public class ChargingSession : BaseEntity
 
     public decimal? TargetAmount { get; set; }
     public string Currency { get; set; } = "VND";
+    public decimal? AppliedPricePerKwh { get; set; }
+    public string? PricingSnapshotJson { get; set; }
 
     public Invoice? Invoice { get; set; }
 }

@@ -32,6 +32,8 @@ public class ChargingSessionConfig : IEntityTypeConfiguration<ChargingSession>
         b.Property(x => x.LastEnergyWhTotal).HasColumnName("last_energy_wh_total").HasColumnType("numeric(18,3)");
         b.Property(x => x.TargetAmount).HasColumnName("target_amount").HasColumnType("numeric(12,2)");
         b.Property(x => x.Currency).HasColumnName("currency").HasMaxLength(10).HasDefaultValue("VND");
+        b.Property(x => x.AppliedPricePerKwh).HasColumnName("applied_price_per_kwh").HasColumnType("numeric(12,2)");
+        b.Property(x => x.PricingSnapshotJson).HasColumnName("pricing_snapshot_json").HasColumnType("jsonb");
 
         b.Property(x => x.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz").HasDefaultValueSql("now()");
         b.Property(x => x.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamptz").HasDefaultValueSql("now()");

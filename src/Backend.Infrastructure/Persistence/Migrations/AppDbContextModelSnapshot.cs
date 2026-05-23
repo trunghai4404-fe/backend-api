@@ -120,6 +120,12 @@ namespace Backend.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(255)")
                         .HasColumnName("display_name");
 
+                    b.Property<bool>("DynamicPricingEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("dynamic_pricing_enabled");
+
                     b.Property<DateTime?>("LastSeenAt")
                         .HasColumnType("timestamptz")
                         .HasColumnName("last_seen_at");
@@ -302,6 +308,10 @@ namespace Backend.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<decimal?>("AppliedPricePerKwh")
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("applied_price_per_kwh");
+
                     b.Property<Guid>("ChargerId")
                         .HasColumnType("uuid")
                         .HasColumnName("charger_id");
@@ -339,6 +349,10 @@ namespace Backend.Infrastructure.Persistence.Migrations
                     b.Property<decimal?>("LastEnergyWhTotal")
                         .HasColumnType("numeric(18,3)")
                         .HasColumnName("last_energy_wh_total");
+
+                    b.Property<string>("PricingSnapshotJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("pricing_snapshot_json");
 
                     b.Property<DateTime?>("StartAt")
                         .HasColumnType("timestamptz")
@@ -895,6 +909,313 @@ namespace Backend.Infrastructure.Persistence.Migrations
                     b.ToTable("point_transactions", (string)null);
                 });
 
+            modelBuilder.Entity("Backend.Domain.Entities.PricingCalculationLog", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AppliedRulesJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("applied_rules_json")
+                        .HasDefaultValueSql("'[]'::jsonb");
+
+                    b.Property<decimal>("BasePricePerKwh")
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("base_price_per_kwh");
+
+                    b.Property<DateTimeOffset>("CalculatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("calculated_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<Guid>("ChargerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("charger_id");
+
+                    b.Property<decimal>("FinalPricePerKwh")
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("final_price_per_kwh");
+
+                    b.Property<decimal>("HolidayMultiplier")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(8,4)")
+                        .HasDefaultValue(1m)
+                        .HasColumnName("holiday_multiplier");
+
+                    b.Property<decimal>("OccupancyMultiplier")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(8,4)")
+                        .HasDefaultValue(1m)
+                        .HasColumnName("occupancy_multiplier");
+
+                    b.Property<decimal>("OccupancyRate")
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("occupancy_rate");
+
+                    b.Property<Guid?>("SessionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("session_id");
+
+                    b.Property<Guid>("StationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("station_id");
+
+                    b.Property<decimal>("TimeMultiplier")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(8,4)")
+                        .HasDefaultValue(1m)
+                        .HasColumnName("time_multiplier");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CalculatedAt");
+
+                    b.HasIndex("ChargerId");
+
+                    b.HasIndex("SessionId");
+
+                    b.HasIndex("StationId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("pricing_calculation_logs", (string)null);
+                });
+
+            modelBuilder.Entity("Backend.Domain.Entities.PricingHoliday", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<TimeOnly?>("EndTime")
+                        .HasColumnType("time")
+                        .HasColumnName("end_time");
+
+                    b.Property<decimal?>("FixedPricePerKwh")
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("fixed_price_per_kwh");
+
+                    b.Property<DateOnly>("HolidayDate")
+                        .HasColumnType("date")
+                        .HasColumnName("holiday_date");
+
+                    b.Property<decimal>("Multiplier")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(8,4)")
+                        .HasDefaultValue(1m)
+                        .HasColumnName("multiplier");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("PricingRuleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pricing_rule_id");
+
+                    b.Property<TimeOnly?>("StartTime")
+                        .HasColumnType("time")
+                        .HasColumnName("start_time");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("HolidayDate");
+
+                    b.HasIndex("PricingRuleId");
+
+                    b.ToTable("pricing_holidays", (string)null);
+                });
+
+            modelBuilder.Entity("Backend.Domain.Entities.PricingOccupancyRule", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Label")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("label");
+
+                    b.Property<decimal>("MaxOccupancyRate")
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("max_occupancy_rate");
+
+                    b.Property<decimal>("MinOccupancyRate")
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("min_occupancy_rate");
+
+                    b.Property<decimal>("Multiplier")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(8,4)")
+                        .HasDefaultValue(1m)
+                        .HasColumnName("multiplier");
+
+                    b.Property<Guid>("PricingRuleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pricing_rule_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PricingRuleId");
+
+                    b.ToTable("pricing_occupancy_rules", (string)null);
+                });
+
+            modelBuilder.Entity("Backend.Domain.Entities.PricingRule", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("ChargerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("charger_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("text")
+                        .HasColumnName("description");
+
+                    b.Property<DateTimeOffset?>("EndAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("end_at");
+
+                    b.Property<decimal?>("FixedPricePerKwh")
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("fixed_price_per_kwh");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("is_active");
+
+                    b.Property<decimal?>("MaxPricePerKwh")
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("max_price_per_kwh");
+
+                    b.Property<decimal?>("MinPricePerKwh")
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("min_price_per_kwh");
+
+                    b.Property<decimal?>("Multiplier")
+                        .HasColumnType("numeric(8,4)")
+                        .HasColumnName("multiplier");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("name");
+
+                    b.Property<int>("Priority")
+                        .HasColumnType("integer")
+                        .HasColumnName("priority");
+
+                    b.Property<string>("RuleType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("rule_type");
+
+                    b.Property<string>("ScopeType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("scope_type");
+
+                    b.Property<DateTimeOffset?>("StartAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("start_at");
+
+                    b.Property<Guid?>("StationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("station_id");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChargerId");
+
+                    b.HasIndex("StationId");
+
+                    b.HasIndex("RuleType", "ScopeType", "IsActive");
+
+                    b.ToTable("pricing_rules", (string)null);
+                });
+
+            modelBuilder.Entity("Backend.Domain.Entities.PricingTimeWindow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int?>("DayOfWeek")
+                        .HasColumnType("integer")
+                        .HasColumnName("day_of_week");
+
+                    b.Property<TimeOnly>("EndTime")
+                        .HasColumnType("time")
+                        .HasColumnName("end_time");
+
+                    b.Property<decimal?>("FixedPricePerKwh")
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("fixed_price_per_kwh");
+
+                    b.Property<string>("Label")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("label");
+
+                    b.Property<decimal>("Multiplier")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(8,4)")
+                        .HasDefaultValue(1m)
+                        .HasColumnName("multiplier");
+
+                    b.Property<Guid>("PricingRuleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pricing_rule_id");
+
+                    b.Property<TimeOnly>("StartTime")
+                        .HasColumnType("time")
+                        .HasColumnName("start_time");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PricingRuleId");
+
+                    b.ToTable("pricing_time_windows", (string)null);
+                });
+
             modelBuilder.Entity("Backend.Domain.Entities.Station", b =>
                 {
                     b.Property<Guid>("Id")
@@ -910,6 +1231,12 @@ namespace Backend.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
+
+                    b.Property<bool>("DynamicPricingEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("dynamic_pricing_enabled");
 
                     b.Property<decimal?>("Lat")
                         .HasPrecision(10, 6)
@@ -1815,6 +2142,82 @@ namespace Backend.Infrastructure.Persistence.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("Backend.Domain.Entities.PricingCalculationLog", b =>
+                {
+                    b.HasOne("Backend.Domain.Entities.Charger", "Charger")
+                        .WithMany()
+                        .HasForeignKey("ChargerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Backend.Domain.Entities.ChargingSession", "Session")
+                        .WithMany()
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Backend.Domain.Entities.Station", "Station")
+                        .WithMany()
+                        .HasForeignKey("StationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Charger");
+
+                    b.Navigation("Session");
+
+                    b.Navigation("Station");
+                });
+
+            modelBuilder.Entity("Backend.Domain.Entities.PricingHoliday", b =>
+                {
+                    b.HasOne("Backend.Domain.Entities.PricingRule", "PricingRule")
+                        .WithMany("Holidays")
+                        .HasForeignKey("PricingRuleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("PricingRule");
+                });
+
+            modelBuilder.Entity("Backend.Domain.Entities.PricingOccupancyRule", b =>
+                {
+                    b.HasOne("Backend.Domain.Entities.PricingRule", "PricingRule")
+                        .WithMany("OccupancyRules")
+                        .HasForeignKey("PricingRuleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("PricingRule");
+                });
+
+            modelBuilder.Entity("Backend.Domain.Entities.PricingRule", b =>
+                {
+                    b.HasOne("Backend.Domain.Entities.Charger", "Charger")
+                        .WithMany()
+                        .HasForeignKey("ChargerId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("Backend.Domain.Entities.Station", "Station")
+                        .WithMany()
+                        .HasForeignKey("StationId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.Navigation("Charger");
+
+                    b.Navigation("Station");
+                });
+
+            modelBuilder.Entity("Backend.Domain.Entities.PricingTimeWindow", b =>
+                {
+                    b.HasOne("Backend.Domain.Entities.PricingRule", "PricingRule")
+                        .WithMany("TimeWindows")
+                        .HasForeignKey("PricingRuleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("PricingRule");
+                });
+
             modelBuilder.Entity("Backend.Domain.Entities.User", b =>
                 {
                     b.HasOne("Backend.Domain.Entities.VehicleModel", "VehicleModel")
@@ -1986,6 +2389,15 @@ namespace Backend.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("Backend.Domain.Entities.ChargingSession", b =>
                 {
                     b.Navigation("Invoice");
+                });
+
+            modelBuilder.Entity("Backend.Domain.Entities.PricingRule", b =>
+                {
+                    b.Navigation("Holidays");
+
+                    b.Navigation("OccupancyRules");
+
+                    b.Navigation("TimeWindows");
                 });
 
             modelBuilder.Entity("Backend.Domain.Entities.Station", b =>

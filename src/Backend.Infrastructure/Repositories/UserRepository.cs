@@ -88,6 +88,7 @@ public class UserRepository : IUserRepository
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .Include(u => u.Roles)
+            .Include(u => u.VehicleModel)
             .ToListAsync(ct);
 
         return (users, total);

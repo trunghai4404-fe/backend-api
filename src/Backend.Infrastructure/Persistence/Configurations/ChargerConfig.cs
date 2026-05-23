@@ -22,6 +22,7 @@ public class ChargerConfig : IEntityTypeConfiguration<Charger>
         b.Property(x => x.Status).HasColumnName("status").HasConversion<string>().HasMaxLength(50).HasDefaultValue(ChargerStatus.AVAILABLE).IsRequired();
         b.Property(x => x.MaxPowerW).HasColumnName("max_power_w").IsRequired();
         b.Property(x => x.PricePerKwh).HasColumnName("price_per_kwh").HasColumnType("numeric(12,2)").IsRequired(); ;
+        b.Property(x => x.DynamicPricingEnabled).HasColumnName("dynamic_pricing_enabled").HasDefaultValue(true).IsRequired();
         b.Property(x => x.LastSeenAt).HasColumnName("last_seen_at").HasColumnType("timestamptz"); ;
         b.Property(x => x.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz").HasDefaultValueSql("now()"); ;
         b.Property(x => x.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamptz").HasDefaultValueSql("now()");

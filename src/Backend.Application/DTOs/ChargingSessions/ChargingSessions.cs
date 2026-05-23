@@ -28,6 +28,8 @@ public record SessionDetailResponse(
     decimal Cost,
     decimal? TargetAmount,
     string Currency,
+    decimal? AppliedPricePerKwh,
+    string? PricingSnapshotJson,
     DateTimeOffset CreatedAt,
     DateTimeOffset? UpdatedAt,
     Guid? InvoiceId
@@ -43,6 +45,8 @@ public record ChargingSessionDetailResponse(
     decimal Cost,
     decimal? TargetAmount,
     string Currency,
+    decimal? AppliedPricePerKwh,
+    string? PricingSnapshotJson,
     DateTimeOffset CreatedAt,
     DateTimeOffset? UpdatedAt,
     SessionUserDetail User,
@@ -150,4 +154,10 @@ public record SessionStateSummary(
     int Complete,
     int Failed,
     int Cancelled
+);
+
+public record SessionPricingResponse(
+    Guid SessionId,
+    decimal? AppliedPricePerKwh,
+    string? PricingSnapshotJson
 );

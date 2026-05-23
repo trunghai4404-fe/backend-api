@@ -1,5 +1,7 @@
 using Backend.Application.DTOs.Admin;
+using Backend.Application.DTOs.Vehicles;
 using Backend.Application.Interfaces;
+using Backend.Domain.Entities;
 
 namespace Backend.Application.Services;
 
@@ -26,9 +28,8 @@ public class AdminUserService
             u.FullName,
             u.IsVerified,
             u.IsActive,
-            u.CreatedAt,
-            u.LastLoginAt,
-            u.Roles.Select(r => r.Role.ToString()).ToArray()
+            u.Roles.Select(r => r.Role.ToString()).ToArray(),
+            MapVehicleModel(u.VehicleModel)
         )).ToList();
 
         return new PagedResult<AdminUserListItem>(page <= 0 ? 1 : page, pageSize <= 0 ? 20 : Math.Min(pageSize, 100), total, items);
@@ -42,8 +43,8 @@ public class AdminUserService
         return new AdminUserDetail(
             u.Id, u.Phone, u.Email, u.FullName,
             u.IsVerified, u.IsActive,
-            u.CreatedAt, u.UpdatedAt, u.LastLoginAt,
-            roles
+            roles,
+            MapVehicleModel(u.VehicleModel)
         );
     }
 
@@ -69,5 +70,19 @@ public class AdminUserService
 
         await _users.ReplaceUserRolesAsync(u.Id, req.Roles, ct);
         await _users.SaveChangesAsync(ct);
+    }
+
+    private static VehicleModelResponse? MapVehicleModel(VehicleModel? vehicleModel)
+    {
+        if (vehicleModel is null) return null;
+
+        return new VehicleModelResponse(
+            vehicleModel.Id,
+            vehicleModel.Brand,
+            vehicleModel.ModelName,
+            vehicleModel.BatteryCapacityKwh,
+            vehicleModel.EnergyConsumptionKwhPerKm,
+            vehicleModel.ImageUrl
+        );
     }
 }

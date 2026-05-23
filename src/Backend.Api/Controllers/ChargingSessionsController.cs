@@ -65,6 +65,15 @@ public class ChargingSessionsController : ControllerBase
         return Ok(ApiResponse.Ok(res));
     }
 
+    [HttpGet("{id:guid}/pricing")]
+    [Authorize(Roles = "ADMIN,OPERATOR,USER")]
+    public async Task<IActionResult> GetPricing(Guid id, CancellationToken ct)
+    {
+        var res = await _sessions.GetPricingAsync(id, ct);
+        if (res == null) return NotFound(ApiResponse.Fail("Session không tồn tại.", "NOT_FOUND"));
+        return Ok(ApiResponse.Ok(res));
+    }
+
     [HttpPost("{id:guid}/start")]
     [Authorize(Roles = "ADMIN,OPERATOR,USER")]
     public async Task<IActionResult> Start(Guid id, CancellationToken ct)

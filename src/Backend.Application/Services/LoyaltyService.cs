@@ -187,7 +187,7 @@ public class LoyaltyService
             BalanceAfter = membership.CurrentPoints,
             SourceType = PointSourceType.INVOICE,
             SourceId = invoice.Id,
-            Description = $"Tich diem tu hoa don {invoice.Id:N}",
+            Description = $"Tích điểm từ hóa đơn sạc",
             ExpiredAt = DateTimeOffset.UtcNow.AddMonths(PointExpiryMonths),
             CreatedAt = DateTimeOffset.UtcNow
         };

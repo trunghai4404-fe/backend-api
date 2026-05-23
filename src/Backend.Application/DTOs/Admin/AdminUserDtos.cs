@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Backend.Application.DTOs.Vehicles;
 
 namespace Backend.Application.DTOs.Admin;
 
@@ -9,9 +10,8 @@ public record AdminUserListItem(
     string? FullName,
     bool IsVerified,
     bool IsActive,
-    DateTimeOffset CreatedAt,
-    DateTimeOffset? LastLoginAt,
-    string[] Roles
+    string[] Roles,
+    VehicleModelResponse? VehicleModel
 );
 public record AdminUserDetail(
     Guid Id,
@@ -20,10 +20,8 @@ public record AdminUserDetail(
     string? FullName,
     bool IsVerified,
     bool IsActive,
-    DateTimeOffset CreatedAt,
-    DateTimeOffset? UpdateAt,
-    DateTimeOffset? LastLoginAt,
-    string[] Roles
+    string[] Roles,
+    VehicleModelResponse? VehicleModel
 );
 public record PagedResult<T>(
     int Page,

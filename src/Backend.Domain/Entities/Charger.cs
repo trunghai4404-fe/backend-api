@@ -12,6 +12,7 @@ public class Charger : BaseEntity
     public ChargerStatus Status { get; set; } = ChargerStatus.AVAILABLE;
     public int MaxPowerW { get; set; }
     public decimal PricePerKwh { get; set; }
+    public bool DynamicPricingEnabled { get; set; } = true;
     public DateTime? LastSeenAt { get; set; }
     public Station Station { get; set; } = null!;
 

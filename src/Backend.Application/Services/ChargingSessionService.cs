@@ -17,6 +17,7 @@ public class ChargingSessionService
     private readonly IPaymentTransactionRepository _payments;
     private readonly ChargerQrTokenService _qrTokenService;
     private readonly ChargingStartGuardService _startGuard;
+    private readonly PricingService _pricing;
 
     public ChargingSessionService(
         IChargingSessionRepository sessions,
@@ -28,7 +29,8 @@ public class ChargingSessionService
         IUserRepository users,
         IPaymentTransactionRepository payments,
         ChargerQrTokenService qrTokenService,
-        ChargingStartGuardService startGuard)
+        ChargingStartGuardService startGuard,
+        PricingService pricing)
     {
         _sessions = sessions;
         _chargers = chargers;
@@ -40,6 +42,7 @@ public class ChargingSessionService
         _payments = payments;
         _qrTokenService = qrTokenService;
         _startGuard = startGuard;
+        _pricing = pricing;
     }
 
     public async Task<SessionDetailResponse> CreateAsync(CreateSessionRequest req, CancellationToken ct)
@@ -93,6 +96,8 @@ public class ChargingSessionService
         if (req.TargetAmount.HasValue && req.TargetAmount.Value != 0 && wallet.Balance < req.TargetAmount.Value)
             throw new InvalidOperationException("Số dư ví không đủ để bắt đầu lượt sạc với số tiền yêu cầu.");
 
+        var pricing = await _pricing.CalculatePriceAsync(charger.Id, userId, DateTimeOffset.UtcNow, ct);
+
         var session = new ChargingSession
         {
             Id = Guid.NewGuid(),
@@ -100,11 +105,17 @@ public class ChargingSessionService
             ChargerId = charger.Id,
             State = SessionState.CREATED,
             TargetAmount = req.TargetAmount,
-            Currency = "VND"
+            Currency = "VND",
+            AppliedPricePerKwh = pricing.FinalPricePerKwh,
+            PricingSnapshotJson = pricing.PricingSnapshotJson
         };
 
         await _sessions.AddAsync(session, ct);
         await _sessions.SaveChangesAsync(ct);
+        if (pricing.LogId.HasValue)
+        {
+            await _pricing.AttachCalculationLogToSessionAsync(pricing.LogId.Value, session.Id, ct);
+        }
 
         return ToDetail(session, invoiceId: null);
     }
@@ -197,6 +208,14 @@ public class ChargingSessionService
             ct);
 
         return await ToDetailedResponseAsync(session, user, charger, invoice, gatewayPayment, walletPayment, booking, ct);
+    }
+
+    public async Task<SessionPricingResponse?> GetPricingAsync(Guid id, CancellationToken ct)
+    {
+        var session = await _sessions.FindByIdAsync(id, ct);
+        return session == null
+            ? null
+            : new SessionPricingResponse(session.Id, session.AppliedPricePerKwh, session.PricingSnapshotJson);
     }
 
     public async Task<SessionStateSummary> GetStateSummaryAsync(CancellationToken ct)
@@ -313,6 +332,8 @@ public class ChargingSessionService
             session.Cost,
             session.TargetAmount,
             session.Currency,
+            session.AppliedPricePerKwh,
+            session.PricingSnapshotJson,
             session.CreatedAt,
             session.UpdatedAt,
             userDetail,
@@ -427,6 +448,7 @@ public class ChargingSessionService
             s.StartAt, s.EndAt,
             s.EnergyKwh, s.Cost,
             s.TargetAmount, s.Currency,
+            s.AppliedPricePerKwh, s.PricingSnapshotJson,
             s.CreatedAt, s.UpdatedAt,
             invoiceId
         );
