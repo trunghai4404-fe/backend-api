@@ -105,11 +105,25 @@ public class NotificationService
     public async Task MarkAsReadAsync(Guid userId, Guid notificationId, CancellationToken ct)
     {
         var notif = await _notifications.FindByIdAsync(notificationId, ct);
-        if (notif != null && notif.UserId == userId && !notif.IsRead)
+        if (notif == null) return;
+
+        if (notif.UserId == userId)
         {
-            notif.IsRead = true;
-            notif.ReadAt = DateTimeOffset.UtcNow;
-            await _notifications.SaveChangesAsync(ct);
+            if (!notif.IsRead)
+            {
+                notif.IsRead = true;
+                notif.ReadAt = DateTimeOffset.UtcNow;
+                await _notifications.SaveChangesAsync(ct);
+            }
+        }
+        else if (notif.UserId == Guid.Empty)
+        {
+            var alreadyRead = await _notifications.IsBroadcastReadAsync(notificationId, userId, ct);
+            if (!alreadyRead)
+            {
+                await _notifications.MarkBroadcastAsReadAsync(notificationId, userId, ct);
+                await _notifications.SaveChangesAsync(ct);
+            }
         }
     }
 
@@ -118,8 +132,19 @@ public class NotificationService
         var (items, _) = await _notifications.GetByUserIdAsync(userId, false, 1, int.MaxValue, ct);
         foreach (var item in items)
         {
-            item.IsRead = true;
-            item.ReadAt = DateTimeOffset.UtcNow;
+            if (item.UserId == userId)
+            {
+                item.IsRead = true;
+                item.ReadAt = DateTimeOffset.UtcNow;
+            }
+            else if (item.UserId == Guid.Empty)
+            {
+                var alreadyRead = await _notifications.IsBroadcastReadAsync(item.Id, userId, ct);
+                if (!alreadyRead)
+                {
+                    await _notifications.MarkBroadcastAsReadAsync(item.Id, userId, ct);
+                }
+            }
         }
         await _notifications.SaveChangesAsync(ct);
     }
@@ -232,20 +257,44 @@ public class NotificationService
         Guid? userId, bool? isSent, int page, int pageSize, CancellationToken ct)
     {
         var (items, total) = await _notifications.SearchAsync(userId, isSent, page, pageSize, ct);
-        var dtos = items.Select(x => new AdminNotificationDto(
-            x.Id,
-            x.UserId,
-            x.Title,
-            x.Body,
-            x.Type,
-            x.Data,
-            x.IsSent,
-            x.SentAt,
-            x.ScheduledAt,
-            x.IsRead,
-            x.ReadAt,
-            x.CreatedAt
-        )).ToList();
+        var totalUsers = await _notifications.GetTotalUsersCountAsync(ct);
+        var dtos = new List<AdminNotificationDto>();
+
+        foreach (var x in items)
+        {
+            int sentCount;
+            int readCount;
+            if (x.UserId == Guid.Empty)
+            {
+                sentCount = totalUsers;
+                readCount = await _notifications.GetReadCountAsync(x.Id, ct);
+            }
+            else
+            {
+                sentCount = 1;
+                readCount = x.IsRead ? 1 : 0;
+            }
+
+            double ratio = sentCount == 0 ? 0.0 : Math.Round((double)readCount / sentCount * 100.0, 2);
+
+            dtos.Add(new AdminNotificationDto(
+                x.Id,
+                x.UserId,
+                x.Title,
+                x.Body,
+                x.Type,
+                x.Data,
+                x.IsSent,
+                x.SentAt,
+                x.ScheduledAt,
+                x.IsRead,
+                x.ReadAt,
+                x.CreatedAt,
+                sentCount,
+                readCount,
+                ratio
+            ));
+        }
 
         return new NotificationDtos.PagedResult<AdminNotificationDto>(page, pageSize, total, dtos);
     }
@@ -257,6 +306,22 @@ public class NotificationService
         {
             return null;
         }
+
+        var totalUsers = await _notifications.GetTotalUsersCountAsync(ct);
+        int sentCount;
+        int readCount;
+        if (notification.UserId == Guid.Empty)
+        {
+            sentCount = totalUsers;
+            readCount = await _notifications.GetReadCountAsync(notification.Id, ct);
+        }
+        else
+        {
+            sentCount = 1;
+            readCount = notification.IsRead ? 1 : 0;
+        }
+
+        double ratio = sentCount == 0 ? 0.0 : Math.Round((double)readCount / sentCount * 100.0, 2);
 
         return new AdminNotificationDto(
             notification.Id,
@@ -270,7 +335,10 @@ public class NotificationService
             notification.ScheduledAt,
             notification.IsRead,
             notification.ReadAt,
-            notification.CreatedAt
+            notification.CreatedAt,
+            sentCount,
+            readCount,
+            ratio
         );
     }
 
@@ -294,11 +362,24 @@ public class NotificationService
             notification.IsSent = true;
             notification.SentAt = DateTimeOffset.UtcNow;
 
-            var devices = await _userDevices.GetByUserIdAsync(notification.UserId, ct);
-            var tokens = devices.Select(x => x.FcmToken).ToList();
+            List<string> tokens;
+            if (notification.UserId == Guid.Empty)
+            {
+                tokens = (await _userDevices.GetAllTokensAsync(ct)).ToList();
+            }
+            else
+            {
+                var devices = await _userDevices.GetByUserIdAsync(notification.UserId, ct);
+                tokens = devices.Select(x => x.FcmToken).ToList();
+            }
+
             if (tokens.Any())
             {
-                await _pushService.SendPushAsync(tokens, notification.Title, notification.Body, notification.Type.ToString(), notification.Data);
+                var tokenBatches = tokens.Chunk(500);
+                foreach (var batch in tokenBatches)
+                {
+                    await _pushService.SendPushAsync(batch, notification.Title, notification.Body, notification.Type.ToString(), notification.Data);
+                }
             }
         }
         else
@@ -324,28 +405,42 @@ public class NotificationService
         return true;
     }
 
-    public async Task ProcessScheduledNotificationsAsync(CancellationToken ct)
+    public async Task<int> ProcessScheduledNotificationsAsync(CancellationToken ct)
     {
         var dueNotifications = await _notifications.GetPendingNotificationsAsync(DateTimeOffset.UtcNow, 500, ct);
         if (!dueNotifications.Any())
         {
-            return;
+            return 0;
         }
 
+        int processedCount = 0;
         foreach (var notification in dueNotifications)
         {
             try
             {
-                var devices = await _userDevices.GetByUserIdAsync(notification.UserId, ct);
-                var tokens = devices.Select(x => x.FcmToken).ToList();
+                List<string> tokens;
+                if (notification.UserId == Guid.Empty)
+                {
+                    tokens = (await _userDevices.GetAllTokensAsync(ct)).ToList();
+                }
+                else
+                {
+                    var devices = await _userDevices.GetByUserIdAsync(notification.UserId, ct);
+                    tokens = devices.Select(x => x.FcmToken).ToList();
+                }
 
                 if (tokens.Any())
                 {
-                    await _pushService.SendPushAsync(tokens, notification.Title, notification.Body, notification.Type.ToString(), notification.Data);
+                    var tokenBatches = tokens.Chunk(500);
+                    foreach (var batch in tokenBatches)
+                    {
+                        await _pushService.SendPushAsync(batch, notification.Title, notification.Body, notification.Type.ToString(), notification.Data);
+                    }
                 }
 
                 notification.IsSent = true;
                 notification.SentAt = DateTimeOffset.UtcNow;
+                processedCount++;
             }
             catch
             {
@@ -354,5 +449,6 @@ public class NotificationService
         }
 
         await _notifications.SaveChangesAsync(ct);
+        return processedCount;
     }
 }

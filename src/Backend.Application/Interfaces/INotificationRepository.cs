@@ -16,6 +16,10 @@ public interface INotificationRepository
     Task AddAsync(Notification notification, CancellationToken ct);
     Task AddRangeAsync(IEnumerable<Notification> notifications, CancellationToken ct);
     Task AddBroadcastAsync(string title, string body, Backend.Domain.Enums.NotificationType type, string? data, DateTimeOffset? scheduledAt, bool isSent, CancellationToken ct);
+    Task<bool> IsBroadcastReadAsync(Guid notificationId, Guid userId, CancellationToken ct);
+    Task MarkBroadcastAsReadAsync(Guid notificationId, Guid userId, CancellationToken ct);
+    Task<int> GetTotalUsersCountAsync(CancellationToken ct);
+    Task<int> GetReadCountAsync(Guid notificationId, CancellationToken ct);
 
     /// <summary>
     /// Tạo thông báo cho một nhóm user

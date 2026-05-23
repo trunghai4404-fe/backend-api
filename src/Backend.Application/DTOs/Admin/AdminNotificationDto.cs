@@ -14,5 +14,8 @@ public record AdminNotificationDto(
     DateTimeOffset? ScheduledAt,
     bool IsRead,
     DateTimeOffset? ReadAt,
-    DateTimeOffset CreatedAt
+    DateTimeOffset CreatedAt,
+    int? SentCount = null,
+    int? ReadCount = null,
+    double? ReadRatio = null
 );

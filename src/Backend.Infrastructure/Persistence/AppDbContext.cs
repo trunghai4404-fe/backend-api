@@ -29,6 +29,7 @@ public class AppDbContext : DbContext
     public DbSet<VehicleModel> VehicleModels => Set<VehicleModel>();
     public DbSet<UserDevice> UserDevices => Set<UserDevice>();
     public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<NotificationReadStatus> NotificationReadStatuses => Set<NotificationReadStatus>();
     public DbSet<MembershipTier> MembershipTiers => Set<MembershipTier>();
     public DbSet<UserMembership> UserMemberships => Set<UserMembership>();
     public DbSet<PointTransaction> PointTransactions => Set<PointTransaction>();

@@ -21,11 +21,30 @@ public class NotificationRepository : INotificationRepository
         int pageSize,
         CancellationToken ct)
     {
-        var query = _dbContext.Notifications.Where(x => x.UserId == userId && x.IsSent);
+        var userRegisteredAt = await _dbContext.Users
+            .Where(x => x.Id == userId)
+            .Select(x => x.CreatedAt)
+            .FirstOrDefaultAsync(ct);
+
+        var query = _dbContext.Notifications.Where(x => x.IsSent &&
+            (x.UserId == userId || (x.UserId == Guid.Empty && x.CreatedAt >= userRegisteredAt)));
 
         if (isRead.HasValue)
         {
-            query = query.Where(x => x.IsRead == isRead.Value);
+            if (isRead.Value)
+            {
+                query = query.Where(x =>
+                    (x.UserId == userId && x.IsRead) ||
+                    (x.UserId == Guid.Empty && _dbContext.NotificationReadStatuses.Any(r => r.NotificationId == x.Id && r.UserId == userId))
+                );
+            }
+            else
+            {
+                query = query.Where(x =>
+                    (x.UserId == userId && !x.IsRead) ||
+                    (x.UserId == Guid.Empty && !_dbContext.NotificationReadStatuses.Any(r => r.NotificationId == x.Id && r.UserId == userId))
+                );
+            }
         }
 
         var total = await query.CountAsync(ct);
@@ -33,6 +52,32 @@ public class NotificationRepository : INotificationRepository
                                .Skip((page - 1) * pageSize)
                                .Take(pageSize)
                                .ToListAsync(ct);
+
+        // Populate in-memory IsRead and ReadAt for broadcasts
+        var broadcastIds = items.Where(x => x.UserId == Guid.Empty).Select(x => x.Id).ToList();
+        if (broadcastIds.Any())
+        {
+            var readStatuses = await _dbContext.NotificationReadStatuses
+                .Where(x => x.UserId == userId && broadcastIds.Contains(x.NotificationId))
+                .ToDictionaryAsync(x => x.NotificationId, x => x.ReadAt, ct);
+
+            foreach (var item in items)
+            {
+                if (item.UserId == Guid.Empty)
+                {
+                    if (readStatuses.TryGetValue(item.Id, out var readAt))
+                    {
+                        item.IsRead = true;
+                        item.ReadAt = readAt;
+                    }
+                    else
+                    {
+                        item.IsRead = false;
+                        item.ReadAt = null;
+                    }
+                }
+            }
+        }
 
         return (items, total);
     }
@@ -42,9 +87,22 @@ public class NotificationRepository : INotificationRepository
         return _dbContext.Notifications.FirstOrDefaultAsync(x => x.Id == id, ct);
     }
 
-    public Task<int> GetUnreadCountAsync(Guid userId, CancellationToken ct)
+    public async Task<int> GetUnreadCountAsync(Guid userId, CancellationToken ct)
     {
-        return _dbContext.Notifications.CountAsync(x => x.UserId == userId && x.IsSent && !x.IsRead, ct);
+        var userRegisteredAt = await _dbContext.Users
+            .Where(x => x.Id == userId)
+            .Select(x => x.CreatedAt)
+            .FirstOrDefaultAsync(ct);
+
+        var personalUnread = await _dbContext.Notifications
+            .CountAsync(x => x.UserId == userId && x.IsSent && !x.IsRead, ct);
+
+        var broadcastUnread = await _dbContext.Notifications
+            .CountAsync(x => x.UserId == Guid.Empty && x.IsSent 
+                && x.CreatedAt >= userRegisteredAt
+                && !_dbContext.NotificationReadStatuses.Any(r => r.NotificationId == x.Id && r.UserId == userId), ct);
+
+        return personalUnread + broadcastUnread;
     }
 
     public async Task AddAsync(Notification notification, CancellationToken ct)
@@ -60,11 +118,10 @@ public class NotificationRepository : INotificationRepository
     public async Task AddBroadcastAsync(string title, string body, Backend.Domain.Enums.NotificationType type, string? data, DateTimeOffset? scheduledAt, bool isSent, CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;
-        var userIds = await _dbContext.Users.Select(x => x.Id).ToListAsync(ct);
-        var notifications = userIds.Select(uid => new Notification
+        var notification = new Notification
         {
             Id = Guid.NewGuid(),
-            UserId = uid,
+            UserId = Guid.Empty, // Guid.Empty indicates broadcast
             Title = title,
             Body = body,
             Type = type,
@@ -72,8 +129,36 @@ public class NotificationRepository : INotificationRepository
             ScheduledAt = scheduledAt,
             IsSent = isSent,
             SentAt = isSent ? now : null
-        });
-        await _dbContext.Notifications.AddRangeAsync(notifications, ct);
+        };
+        await _dbContext.Notifications.AddAsync(notification, ct);
+    }
+
+    public async Task<bool> IsBroadcastReadAsync(Guid notificationId, Guid userId, CancellationToken ct)
+    {
+        return await _dbContext.NotificationReadStatuses
+            .AnyAsync(x => x.NotificationId == notificationId && x.UserId == userId, ct);
+    }
+
+    public async Task MarkBroadcastAsReadAsync(Guid notificationId, Guid userId, CancellationToken ct)
+    {
+        var status = new NotificationReadStatus
+        {
+            Id = Guid.NewGuid(),
+            NotificationId = notificationId,
+            UserId = userId,
+            ReadAt = DateTimeOffset.UtcNow
+        };
+        await _dbContext.NotificationReadStatuses.AddAsync(status, ct);
+    }
+
+    public Task<int> GetTotalUsersCountAsync(CancellationToken ct)
+    {
+        return _dbContext.Users.CountAsync(ct);
+    }
+
+    public Task<int> GetReadCountAsync(Guid notificationId, CancellationToken ct)
+    {
+        return _dbContext.NotificationReadStatuses.CountAsync(x => x.NotificationId == notificationId, ct);
     }
 
     public async Task AddGroupNotificationAsync(
