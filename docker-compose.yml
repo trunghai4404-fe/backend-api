@@ -47,7 +47,7 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       ASPNETCORE_URLS: http://0.0.0.0:8080
-      BaseUrl: https://${APP_DOMAIN}
+      BaseUrl: ${APP_BASE_URL:-https://${APP_DOMAIN}}
       ConnectionStrings__Default: Host=sec_db;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
       Database__ApplyMigrations: ${DATABASE_APPLY_MIGRATIONS:-false}
       Jwt__Key: ${JWT_KEY}
@@ -73,7 +73,7 @@ services:
       VnPay__TmnCode: ${VNPAY_TMN_CODE}
       VnPay__HashSecret: ${VNPAY_HASH_SECRET}
       VnPay__BaseUrl: ${VNPAY_BASE_URL:-https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
-      VnPay__ReturnUrl: https://${APP_DOMAIN}/api/v1/payments/vnpay-return
+      VnPay__ReturnUrl: ${APP_BASE_URL:-https://${APP_DOMAIN}}/api/v1/payments/vnpay-return
       Firebase__ServiceAccountPath: /app/secrets/firebase-service-account.json
     volumes:
       - sec_backend_images:/app/wwwroot/images
