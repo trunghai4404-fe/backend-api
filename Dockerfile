@@ -15,7 +15,12 @@ RUN dotnet publish src/Backend.Api/Backend.Api.csproj -c Release -o /app/publish
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-alpine AS runtime
 WORKDIR /app
 
+# Cài ICU libraries để hỗ trợ Globalization (culture en-us, vi-vn, ...)
+# Alpine mặc định không có ICU → .NET chạy invariant mode → lỗi khi format số/ngày theo locale
+RUN apk add --no-cache icu-libs
+
 ENV ASPNETCORE_URLS=http://0.0.0.0:8080
+ENV DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=false
 EXPOSE 8080
 
 COPY --from=build /app/publish .
