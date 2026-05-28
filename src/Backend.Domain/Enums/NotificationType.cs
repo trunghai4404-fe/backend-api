@@ -6,5 +6,7 @@ public enum NotificationType
     PROMOTION,
     SESSION,
     PAYMENT,
-    ALERT
+    ALERT,
+    BOOKING,
+    USER
 }

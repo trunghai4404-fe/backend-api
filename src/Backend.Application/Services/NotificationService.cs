@@ -116,7 +116,7 @@ public class NotificationService
                 await _notifications.SaveChangesAsync(ct);
             }
         }
-        else if (notif.UserId == Guid.Empty)
+        else if (notif.UserId == null)
         {
             var alreadyRead = await _notifications.IsBroadcastReadAsync(notificationId, userId, ct);
             if (!alreadyRead)
@@ -137,7 +137,7 @@ public class NotificationService
                 item.IsRead = true;
                 item.ReadAt = DateTimeOffset.UtcNow;
             }
-            else if (item.UserId == Guid.Empty)
+            else if (item.UserId == null)
             {
                 var alreadyRead = await _notifications.IsBroadcastReadAsync(item.Id, userId, ct);
                 if (!alreadyRead)
@@ -264,7 +264,7 @@ public class NotificationService
         {
             int sentCount;
             int readCount;
-            if (x.UserId == Guid.Empty)
+            if (x.UserId == null)
             {
                 sentCount = totalUsers;
                 readCount = await _notifications.GetReadCountAsync(x.Id, ct);
@@ -310,7 +310,7 @@ public class NotificationService
         var totalUsers = await _notifications.GetTotalUsersCountAsync(ct);
         int sentCount;
         int readCount;
-        if (notification.UserId == Guid.Empty)
+        if (notification.UserId == null)
         {
             sentCount = totalUsers;
             readCount = await _notifications.GetReadCountAsync(notification.Id, ct);
@@ -363,13 +363,13 @@ public class NotificationService
             notification.SentAt = DateTimeOffset.UtcNow;
 
             List<string> tokens;
-            if (notification.UserId == Guid.Empty)
+            if (notification.UserId == null)
             {
                 tokens = (await _userDevices.GetAllTokensAsync(ct)).ToList();
             }
             else
             {
-                var devices = await _userDevices.GetByUserIdAsync(notification.UserId, ct);
+                var devices = await _userDevices.GetByUserIdAsync(notification.UserId.Value, ct);
                 tokens = devices.Select(x => x.FcmToken).ToList();
             }
 
@@ -419,13 +419,13 @@ public class NotificationService
             try
             {
                 List<string> tokens;
-                if (notification.UserId == Guid.Empty)
+                if (notification.UserId == null)
                 {
                     tokens = (await _userDevices.GetAllTokensAsync(ct)).ToList();
                 }
                 else
                 {
-                    var devices = await _userDevices.GetByUserIdAsync(notification.UserId, ct);
+                    var devices = await _userDevices.GetByUserIdAsync(notification.UserId.Value, ct);
                     tokens = devices.Select(x => x.FcmToken).ToList();
                 }
 

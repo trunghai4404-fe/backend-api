@@ -4,7 +4,7 @@ namespace Backend.Application.DTOs.Admin;
 
 public record AdminNotificationDto(
     Guid Id,
-    Guid UserId,
+    Guid? UserId,
     string Title,
     string Body,
     NotificationType Type,

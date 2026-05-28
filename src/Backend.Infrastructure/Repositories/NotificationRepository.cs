@@ -27,7 +27,7 @@ public class NotificationRepository : INotificationRepository
             .FirstOrDefaultAsync(ct);
 
         var query = _dbContext.Notifications.Where(x => x.IsSent &&
-            (x.UserId == userId || (x.UserId == Guid.Empty && x.CreatedAt >= userRegisteredAt)));
+            (x.UserId == userId || (x.UserId == null && x.CreatedAt >= userRegisteredAt)));
 
         if (isRead.HasValue)
         {
@@ -35,14 +35,14 @@ public class NotificationRepository : INotificationRepository
             {
                 query = query.Where(x =>
                     (x.UserId == userId && x.IsRead) ||
-                    (x.UserId == Guid.Empty && _dbContext.NotificationReadStatuses.Any(r => r.NotificationId == x.Id && r.UserId == userId))
+                    (x.UserId == null && _dbContext.NotificationReadStatuses.Any(r => r.NotificationId == x.Id && r.UserId == userId))
                 );
             }
             else
             {
                 query = query.Where(x =>
                     (x.UserId == userId && !x.IsRead) ||
-                    (x.UserId == Guid.Empty && !_dbContext.NotificationReadStatuses.Any(r => r.NotificationId == x.Id && r.UserId == userId))
+                    (x.UserId == null && !_dbContext.NotificationReadStatuses.Any(r => r.NotificationId == x.Id && r.UserId == userId))
                 );
             }
         }
@@ -54,7 +54,7 @@ public class NotificationRepository : INotificationRepository
                                .ToListAsync(ct);
 
         // Populate in-memory IsRead and ReadAt for broadcasts
-        var broadcastIds = items.Where(x => x.UserId == Guid.Empty).Select(x => x.Id).ToList();
+        var broadcastIds = items.Where(x => x.UserId == null).Select(x => x.Id).ToList();
         if (broadcastIds.Any())
         {
             var readStatuses = await _dbContext.NotificationReadStatuses
@@ -63,7 +63,7 @@ public class NotificationRepository : INotificationRepository
 
             foreach (var item in items)
             {
-                if (item.UserId == Guid.Empty)
+                if (item.UserId == null)
                 {
                     if (readStatuses.TryGetValue(item.Id, out var readAt))
                     {
@@ -98,7 +98,7 @@ public class NotificationRepository : INotificationRepository
             .CountAsync(x => x.UserId == userId && x.IsSent && !x.IsRead, ct);
 
         var broadcastUnread = await _dbContext.Notifications
-            .CountAsync(x => x.UserId == Guid.Empty && x.IsSent 
+            .CountAsync(x => x.UserId == null && x.IsSent 
                 && x.CreatedAt >= userRegisteredAt
                 && !_dbContext.NotificationReadStatuses.Any(r => r.NotificationId == x.Id && r.UserId == userId), ct);
 
@@ -121,7 +121,7 @@ public class NotificationRepository : INotificationRepository
         var notification = new Notification
         {
             Id = Guid.NewGuid(),
-            UserId = Guid.Empty, // Guid.Empty indicates broadcast
+            UserId = null, // null indicates broadcast
             Title = title,
             Body = body,
             Type = type,
