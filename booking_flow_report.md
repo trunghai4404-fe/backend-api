@@ -36,16 +36,16 @@ sequenceDiagram
     participant WalletRepo as Wallet Repository
     participant Db as Database (Postgres)
 
-    User->>App: Chọn Trụ sạc, nhập toạ độ & bấm "Đặt chỗ"
-    App->>BookingSvc: POST /api/v1/bookings (chargerId, userLat, userLng)
-    BookingSvc->>BookingSvc: Kiểm tra quyền sạc (EnsureCanStartAsync)
-    BookingSvc->>Db: Lấy thông tin Charger & Kiểm tra status có phải AVAILABLE?
-    Db-->>BookingSvc: Charger data (AVAILABLE)
+    User->>App: Chọn Trụ sạc bấm "Đặt chỗ"
+    App->>BookingSvc: POST /api/v1/bookings
+    BookingSvc->>BookingSvc: Kiểm tra quyền sạc
+    BookingSvc->>Db: Lấy thông tin Charger & Kiểm tra status sẵn sàng?
+    Db-->>BookingSvc: Charger data
     
     BookingSvc->>Db: Kiểm tra xem Trụ sạc đã có booking nào active chưa và User có đang có booking active nào khác không
     Db-->>BookingSvc: Trả về hợp lệ (Không có trùng lặp)
     
-    BookingSvc->>BookingSvc: 1. Tính khoảng cách địa lý (Haversine)<br/>2. Xác định tiền đặt cọc (30k VND)
+    BookingSvc->>BookingSvc: 1. Tính khoảng cách địa lý <br/>2. Xác định tiền đặt cọc
     
     BookingSvc->>LoyaltySvc: Áp dụng giảm giá đặt cọc theo hạng thành viên (ApplyBookingMembershipDiscountAsync)
     LoyaltySvc-->>BookingSvc: Trả về số tiền cọc thực tế (bookingFee)

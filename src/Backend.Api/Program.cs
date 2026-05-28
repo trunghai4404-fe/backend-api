@@ -235,6 +235,9 @@ if (app.Configuration.GetValue<bool>("Database:ApplyMigrations"))
     db.Database.Migrate();
 }
 
+// Seed default admin user if none exists
+await DbInitializer.SeedDefaultAdminAsync(app.Services);
+
 app.UseMiddleware<ExceptionMiddleware>();
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
