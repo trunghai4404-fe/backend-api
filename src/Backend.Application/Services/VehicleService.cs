@@ -377,11 +377,11 @@ public class VehicleService
         {
             double remainingAfterTrip = currentEnergyKwh - energyForTrip;
             double remainingPct = remainingAfterTrip / batteryKwh * 100.0;
-            message = $"✅ Pin hiện tại đủ để đi {req.DistanceKm:F0} km. Sau hành trình còn khoảng {remainingPct:F0}% pin.";
+            message = $"Pin hiện tại đủ để đi {req.DistanceKm:F0} km. Sau hành trình còn khoảng {remainingPct:F0}% pin.";
         }
         else
         {
-            message = $"⚡ Bạn cần sạc thêm {needToCharge:F1} kWh (~{chargeCost:N0} VND) để đến nơi an toàn với {req.SafetyBufferPct}% pin dự phòng.";
+            message = $"Bạn cần sạc thêm {needToCharge:F1} kWh (~{chargeCost:N0} VND) để đến nơi an toàn với {req.SafetyBufferPct}% pin dự phòng.";
         }
 
         return new JourneyCalcResponse(

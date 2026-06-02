@@ -41,5 +41,20 @@ public class AnalyticsService
 
     public Task<VoucherPerformanceResponse> GetVoucherPerformanceAsync(AnalyticsFilterRequest filter, CancellationToken ct) =>
         _analytics.GetVoucherPerformanceAsync(filter, ct);
+
+    public Task<RevenueSummaryResponse> GetRevenueSummaryAsync(AnalyticsFilterRequest filter, CancellationToken ct) =>
+        _analytics.GetRevenueSummaryAsync(filter, ct);
+
+    public Task<DynamicPricingAnalyticsResponse> GetDynamicPricingAnalyticsAsync(AnalyticsFilterRequest filter, CancellationToken ct) =>
+        _analytics.GetDynamicPricingAnalyticsAsync(filter, ct);
+
+    public Task<NotificationAnalyticsResponse> GetNotificationAnalyticsAsync(AnalyticsFilterRequest filter, CancellationToken ct) =>
+        _analytics.GetNotificationAnalyticsAsync(filter, ct);
+
+    public Task<IReadOnlyList<PricingCalculationLogDto>> GetPricingLogsAsync(AnalyticsFilterRequest filter, CancellationToken ct) =>
+        _analytics.GetPricingLogsAsync(filter, ct);
+
+    public Task<IReadOnlyList<NotificationLogDto>> GetNotificationLogsAsync(AnalyticsFilterRequest filter, CancellationToken ct) =>
+        _analytics.GetNotificationLogsAsync(filter, ct);
 }
 

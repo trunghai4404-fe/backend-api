@@ -14,5 +14,10 @@ public interface IAnalyticsRepository
     Task<TimeSeriesChartDto> GetUserGrowthAsync(AnalyticsFilterRequest filter, CancellationToken ct);
     Task<PieChartDto> GetMembershipDistributionAsync(CancellationToken ct);
     Task<VoucherPerformanceResponse> GetVoucherPerformanceAsync(AnalyticsFilterRequest filter, CancellationToken ct);
+    Task<RevenueSummaryResponse> GetRevenueSummaryAsync(AnalyticsFilterRequest filter, CancellationToken ct);
+    Task<DynamicPricingAnalyticsResponse> GetDynamicPricingAnalyticsAsync(AnalyticsFilterRequest filter, CancellationToken ct);
+    Task<NotificationAnalyticsResponse> GetNotificationAnalyticsAsync(AnalyticsFilterRequest filter, CancellationToken ct);
+    Task<IReadOnlyList<PricingCalculationLogDto>> GetPricingLogsAsync(AnalyticsFilterRequest filter, CancellationToken ct);
+    Task<IReadOnlyList<NotificationLogDto>> GetNotificationLogsAsync(AnalyticsFilterRequest filter, CancellationToken ct);
 }
 

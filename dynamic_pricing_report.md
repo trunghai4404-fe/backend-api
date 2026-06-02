@@ -49,13 +49,13 @@ Khi người dùng mở ứng dụng xem chi tiết trạm sạc hoặc Admin th
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Actor as Người dùng (Mobile) / Admin (CMS)
+    actor User as Người dùng (Mobile) / Admin (CMS)
     participant App as Mobile App / CMS Portal
     participant API as Gateway / Controller
     participant Service as PricingService (Backend)
     participant Db as Database (Postgres)
 
-    Actor->>App: Truy cập xem trạm/trụ sạc
+    User->>App: Truy cập xem trạm/trụ sạc
     App->>API: GET /api/v1/me/chargers/{id}/current-price (hoặc POST /admin/pricing/preview)
     API->>Service: CalculatePriceAsync(chargerId, timestamp, userId)
     Service->>Db: Lấy thông tin Charger & Station (kiểm tra dynamic_pricing_enabled)
@@ -78,7 +78,7 @@ sequenceDiagram
     Db-->>Service: Trả về log_id
     Service-->>API: Trả về DTO kết quả (finalPricePerKwh, appliedRules, pricingSnapshot)
     API-->>App: Trả về JSON Response (200 OK)
-    App->>Actor: Hiển thị giá, badge loại giá (PEAK, LOW...) và thông điệp giải thích
+    App->>User: Hiển thị giá, badge loại giá (PEAK, LOW...) và thông điệp giải thích
 ```
 
 ---

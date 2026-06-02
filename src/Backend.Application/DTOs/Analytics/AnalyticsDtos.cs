@@ -134,3 +134,117 @@ public record VoucherPerformanceItemDto(
     decimal UsageRate,
     decimal TotalDiscountCost);
 
+public record RevenueSummaryResponse(
+    AnalyticsRangeDto Range,
+    decimal TotalChargingGrossRevenue,
+    decimal TotalChargingDiscount,
+    decimal TotalChargingNetRevenue,
+    decimal TotalBookingRevenue,
+    decimal TotalTopupAmount,
+    long PaidInvoiceCount,
+    long TopupCount,
+    IReadOnlyList<StationRevenueItemDto> StationRevenues,
+    IReadOnlyList<UserSpendingItemDto> TopUsers,
+    TimeSeriesChartDto CombinedRevenueTrend
+);
+
+public record StationRevenueItemDto(
+    Guid StationId,
+    string StationName,
+    decimal ChargingGrossRevenue,
+    decimal ChargingDiscount,
+    decimal ChargingNetRevenue,
+    decimal BookingRevenue,
+    decimal TotalRevenue
+);
+
+public record UserSpendingItemDto(
+    Guid UserId,
+    string? UserPhone,
+    string? UserFullName,
+    decimal TotalSpent
+);
+
+public record DynamicPricingAnalyticsResponse(
+    AnalyticsRangeDto Range,
+    DynamicPricingSummaryDto Summary,
+    IReadOnlyList<DynamicPricingStationItemDto> StationItems,
+    TimeSeriesChartDto PriceTrend
+);
+
+public record DynamicPricingSummaryDto(
+    long TotalCalculations,
+    decimal AvgBasePrice,
+    decimal AvgFinalPrice,
+    decimal AvgTimeMultiplier,
+    decimal AvgOccupancyMultiplier,
+    decimal AvgHolidayMultiplier,
+    decimal AvgOccupancyRate,
+    long AppliedTimeMultiplierCount,
+    long AppliedOccupancyMultiplierCount,
+    long AppliedHolidayMultiplierCount
+);
+
+public record DynamicPricingStationItemDto(
+    Guid StationId,
+    string StationName,
+    long TotalCalculations,
+    decimal AvgBasePrice,
+    decimal AvgFinalPrice,
+    decimal AvgTimeMultiplier,
+    decimal AvgOccupancyMultiplier,
+    decimal AvgHolidayMultiplier,
+    decimal AvgOccupancyRate
+);
+
+public record PricingCalculationLogDto(
+    DateTimeOffset CalculatedAt,
+    string StationName,
+    string ChargerCode,
+    string? ChargerDisplayName,
+    decimal BasePricePerKwh,
+    decimal TimeMultiplier,
+    decimal OccupancyMultiplier,
+    decimal HolidayMultiplier,
+    decimal FinalPricePerKwh,
+    decimal OccupancyRate
+);
+
+public record NotificationAnalyticsResponse(
+    AnalyticsRangeDto Range,
+    NotificationSummaryDto Summary,
+    IReadOnlyList<NotificationTypeItemDto> TypeBreakdown,
+    TimeSeriesChartDto NotificationVolumeTrend
+);
+
+public record NotificationSummaryDto(
+    long TotalNotifications,
+    long SentCount,
+    long PendingCount,
+    long ReadCount,
+    long UnreadCount,
+    decimal ReadRate
+);
+
+public record NotificationTypeItemDto(
+    string Type,
+    long Total,
+    long Sent,
+    long Read,
+    decimal ReadRate
+);
+
+public record NotificationLogDto(
+    DateTimeOffset CreatedAt,
+    string? UserPhone,
+    string? UserFullName,
+    string Title,
+    string Body,
+    string Type,
+    bool IsSent,
+    DateTimeOffset? SentAt,
+    bool IsRead,
+    DateTimeOffset? ReadAt
+);
+
+

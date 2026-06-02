@@ -693,4 +693,394 @@ public class AnalyticsRepository : IAnalyticsRepository
     private record ChargerInfoRow(Guid ChargerId, Guid StationId, string StationName, string ChargerCode, string? DisplayName, string Status);
     private record OperationalRow(Guid SessionId, DateTime StartAt, SessionState State, decimal EnergyKwh, decimal NetRevenue, decimal DiscountAmount);
     private record UtilizationMetric(decimal ActiveSeconds, decimal UtilizationRate);
+
+    public async Task<RevenueSummaryResponse> GetRevenueSummaryAsync(AnalyticsFilterRequest filter, CancellationToken ct)
+    {
+        var f = Normalize(filter);
+
+        // 1. Charging Revenue from paid invoices
+        var paidInvoices = await (from i in _db.Invoices.AsNoTracking()
+                                  join u in _db.Users.AsNoTracking() on i.Session.UserId equals u.Id
+                                  where i.Status == InvoiceStatus.PAID
+                                      && i.PaidAt != null
+                                      && i.PaidAt >= f.FromDateTime
+                                      && i.PaidAt < f.ToDateTime
+                                      && (!f.ChargerId.HasValue || i.Session.ChargerId == f.ChargerId.Value)
+                                      && (!f.StationId.HasValue || i.Session.Charger.StationId == f.StationId.Value)
+                                  select new { 
+                                      i.PaidAt, 
+                                      i.OriginalAmount, 
+                                      i.DiscountAmount, 
+                                      i.Amount, 
+                                      StationId = i.Session.Charger.StationId, 
+                                      StationName = i.Session.Charger.Station.Name,
+                                      UserId = i.Session.UserId,
+                                      UserPhone = u.Phone,
+                                      UserFullName = u.FullName
+                                  })
+                                  .ToListAsync(ct);
+
+
+        var totalChargingGross = paidInvoices.Sum(x => x.OriginalAmount);
+        var totalChargingDiscount = paidInvoices.Sum(x => x.DiscountAmount);
+        var totalChargingNet = paidInvoices.Sum(x => x.Amount);
+        var paidInvoiceCount = (long)paidInvoices.Count;
+
+        // 2. Booking Revenue from completed/active bookings
+        var bookings = await ScopedBookings(f)
+            .Where(x => x.Status == BookingStatus.Completed || x.Status == BookingStatus.Active)
+            .Select(x => new { 
+                x.BookingFee, 
+                StationId = x.Charger.StationId, 
+                StationName = x.Charger.Station.Name,
+                UserId = x.UserId,
+                UserPhone = x.User.Phone,
+                UserFullName = x.User.FullName,
+                x.StartTime
+            })
+            .ToListAsync(ct);
+
+        var totalBookingRevenue = bookings.Sum(x => x.BookingFee);
+
+        // 3. Wallet Topups
+        decimal totalTopupAmount = 0m;
+        long topupCount = 0;
+        if (!f.StationId.HasValue && !f.ChargerId.HasValue)
+        {
+            var topups = await _db.PaymentTransactions
+                .AsNoTracking()
+                .Where(x => x.Type == PaymentType.TOPUP
+                    && x.Status == PaymentStatus.SUCCESS
+                    && x.CreatedAt >= f.FromDate
+                    && x.CreatedAt < f.ToDate)
+                .Select(x => x.Amount)
+                .ToListAsync(ct);
+
+            totalTopupAmount = topups.Sum();
+            topupCount = topups.Count;
+        }
+
+        // 4. Station Revenue breakdown
+        var stationQuery = _db.Stations.AsNoTracking();
+        if (f.StationId.HasValue)
+        {
+            stationQuery = stationQuery.Where(x => x.Id == f.StationId.Value);
+        }
+        var stations = await stationQuery.Select(x => new { x.Id, x.Name }).ToListAsync(ct);
+
+        var stationRevenues = new List<StationRevenueItemDto>();
+        foreach (var s in stations)
+        {
+            var sGross = paidInvoices.Where(x => x.StationId == s.Id).Sum(x => x.OriginalAmount);
+            var sDiscount = paidInvoices.Where(x => x.StationId == s.Id).Sum(x => x.DiscountAmount);
+            var sNet = paidInvoices.Where(x => x.StationId == s.Id).Sum(x => x.Amount);
+            var sBooking = bookings.Where(x => x.StationId == s.Id).Sum(x => x.BookingFee);
+            var sTotal = sNet + sBooking;
+
+            stationRevenues.Add(new StationRevenueItemDto(
+                s.Id,
+                s.Name,
+                sGross,
+                sDiscount,
+                sNet,
+                sBooking,
+                sTotal
+            ));
+        }
+        stationRevenues = stationRevenues.OrderByDescending(x => x.TotalRevenue).ToList();
+
+        // 5. Top 5 Spending Users
+        var userSpendings = new Dictionary<Guid, (string? Phone, string? Name, decimal Amount)>();
+        foreach (var inv in paidInvoices)
+        {
+            if (userSpendings.TryGetValue(inv.UserId, out var existing))
+            {
+                userSpendings[inv.UserId] = (inv.UserPhone, inv.UserFullName, existing.Amount + inv.Amount);
+            }
+            else
+            {
+                userSpendings[inv.UserId] = (inv.UserPhone, inv.UserFullName, inv.Amount);
+            }
+        }
+        foreach (var b in bookings)
+        {
+            if (userSpendings.TryGetValue(b.UserId, out var existing))
+            {
+                userSpendings[b.UserId] = (b.UserPhone, b.UserFullName, existing.Amount + b.BookingFee);
+            }
+            else
+            {
+                userSpendings[b.UserId] = (b.UserPhone, b.UserFullName, b.BookingFee);
+            }
+        }
+
+        var topUsers = userSpendings
+            .Select(x => new UserSpendingItemDto(x.Key, x.Value.Phone, x.Value.Name, x.Value.Amount))
+            .OrderByDescending(x => x.TotalSpent)
+            .Take(5)
+            .ToList();
+
+        // 6. Combined Revenue Trend (Charging + Booking)
+        var groupedCharging = paidInvoices
+            .GroupBy(x => PeriodStart(AsOffset(x.PaidAt!.Value), f.GroupBy))
+            .ToDictionary(g => g.Key, g => g.Sum(x => x.Amount));
+
+        var groupedBooking = bookings
+            .GroupBy(x => PeriodStart(AsOffset(x.StartTime), f.GroupBy))
+            .ToDictionary(g => g.Key, g => g.Sum(x => x.BookingFee));
+
+        var periods = BuildPeriods(f);
+        var combinedRevenueTrend = new TimeSeriesChartDto(
+            "line",
+            f.GroupBy,
+            new[]
+            {
+                BuildSeries("chargingNetRevenue", "Doanh thu sạc thuần", "VND", periods, p => groupedCharging.TryGetValue(p, out var v) ? v : 0m),
+                BuildSeries("bookingRevenue", "Doanh thu đặt chỗ", "VND", periods, p => groupedBooking.TryGetValue(p, out var v) ? v : 0m),
+                BuildSeries("totalRevenue", "Tổng doanh thu", "VND", periods, p => 
+                    (groupedCharging.TryGetValue(p, out var vC) ? vC : 0m) + (groupedBooking.TryGetValue(p, out var vB) ? vB : 0m))
+            });
+
+        return new RevenueSummaryResponse(
+            f.Range,
+            totalChargingGross,
+            totalChargingDiscount,
+            totalChargingNet,
+            totalBookingRevenue,
+            totalTopupAmount,
+            paidInvoiceCount,
+            topupCount,
+            stationRevenues,
+            topUsers,
+            combinedRevenueTrend
+        );
+    }
+
+    public async Task<DynamicPricingAnalyticsResponse> GetDynamicPricingAnalyticsAsync(AnalyticsFilterRequest filter, CancellationToken ct)
+    {
+        var f = Normalize(filter);
+
+        var query = _db.PricingCalculationLogs
+            .AsNoTracking()
+            .Where(x => x.CalculatedAt >= f.FromDate && x.CalculatedAt < f.ToDate);
+
+        if (f.StationId.HasValue)
+        {
+            query = query.Where(x => x.StationId == f.StationId.Value);
+        }
+        if (f.ChargerId.HasValue)
+        {
+            query = query.Where(x => x.ChargerId == f.ChargerId.Value);
+        }
+
+        var logs = await query
+            .Select(x => new
+            {
+                x.StationId,
+                StationName = x.Station.Name,
+                x.BasePricePerKwh,
+                x.FinalPricePerKwh,
+                x.TimeMultiplier,
+                x.OccupancyMultiplier,
+                x.HolidayMultiplier,
+                x.OccupancyRate,
+                x.CalculatedAt
+            })
+            .ToListAsync(ct);
+
+        var totalCalculations = logs.Count;
+        var avgBasePrice = totalCalculations == 0 ? 0m : Round(logs.Average(x => x.BasePricePerKwh));
+        var avgFinalPrice = totalCalculations == 0 ? 0m : Round(logs.Average(x => x.FinalPricePerKwh));
+        var avgTimeMultiplier = totalCalculations == 0 ? 0m : Round(logs.Average(x => x.TimeMultiplier));
+        var avgOccupancyMultiplier = totalCalculations == 0 ? 0m : Round(logs.Average(x => x.OccupancyMultiplier));
+        var avgHolidayMultiplier = totalCalculations == 0 ? 0m : Round(logs.Average(x => x.HolidayMultiplier));
+        var avgOccupancyRate = totalCalculations == 0 ? 0m : Round(logs.Average(x => x.OccupancyRate));
+
+        var appliedTime = logs.LongCount(x => x.TimeMultiplier != 1.0m);
+        var appliedOccupancy = logs.LongCount(x => x.OccupancyMultiplier != 1.0m);
+        var appliedHoliday = logs.LongCount(x => x.HolidayMultiplier != 1.0m);
+
+        var summary = new DynamicPricingSummaryDto(
+            totalCalculations,
+            avgBasePrice,
+            avgFinalPrice,
+            avgTimeMultiplier,
+            avgOccupancyMultiplier,
+            avgHolidayMultiplier,
+            avgOccupancyRate,
+            appliedTime,
+            appliedOccupancy,
+            appliedHoliday
+        );
+
+        var stationItems = logs
+            .GroupBy(x => new { x.StationId, x.StationName })
+            .Select(g => new DynamicPricingStationItemDto(
+                g.Key.StationId,
+                g.Key.StationName,
+                g.LongCount(),
+                Round(g.Average(x => x.BasePricePerKwh)),
+                Round(g.Average(x => x.FinalPricePerKwh)),
+                Round(g.Average(x => x.TimeMultiplier)),
+                Round(g.Average(x => x.OccupancyMultiplier)),
+                Round(g.Average(x => x.HolidayMultiplier)),
+                Round(g.Average(x => x.OccupancyRate))
+            ))
+            .OrderByDescending(x => x.TotalCalculations)
+            .ToList();
+
+        var groupedTrend = logs
+            .GroupBy(x => PeriodStart(x.CalculatedAt, f.GroupBy))
+            .ToDictionary(
+                g => g.Key,
+                g => new
+                {
+                    BasePrice = g.Average(x => x.BasePricePerKwh),
+                    FinalPrice = g.Average(x => x.FinalPricePerKwh)
+                }
+            );
+
+        var periods = BuildPeriods(f);
+        var priceTrend = new TimeSeriesChartDto(
+            "line",
+            f.GroupBy,
+            new[]
+            {
+                BuildSeries("basePrice", "Giá cơ bản trung bình", "VND/kWh", periods, p => groupedTrend.TryGetValue(p, out var v) ? Round((decimal)v.BasePrice) : 0m),
+                BuildSeries("finalPrice", "Giá thực tế trung bình", "VND/kWh", periods, p => groupedTrend.TryGetValue(p, out var v) ? Round((decimal)v.FinalPrice) : 0m)
+            }
+        );
+
+        return new DynamicPricingAnalyticsResponse(f.Range, summary, stationItems, priceTrend);
+    }
+
+    public async Task<NotificationAnalyticsResponse> GetNotificationAnalyticsAsync(AnalyticsFilterRequest filter, CancellationToken ct)
+    {
+        var f = Normalize(filter);
+
+        var query = _db.Notifications
+            .AsNoTracking()
+            .Where(x => x.CreatedAt >= f.FromDate && x.CreatedAt < f.ToDate);
+
+        var notifications = await query
+            .Select(x => new
+            {
+                x.Id,
+                x.Type,
+                x.IsSent,
+                x.IsRead,
+                x.CreatedAt
+            })
+            .ToListAsync(ct);
+
+        var total = notifications.Count;
+        var sent = notifications.LongCount(x => x.IsSent);
+        var pending = total - sent;
+        var read = notifications.LongCount(x => x.IsRead);
+        var unread = total - read;
+        var readRate = sent == 0 ? 0m : Round((decimal)read / sent * 100m);
+
+        var summary = new NotificationSummaryDto(
+            total,
+            sent,
+            pending,
+            read,
+            unread,
+            readRate
+        );
+
+        var typeBreakdown = notifications
+            .GroupBy(x => x.Type)
+            .Select(g => {
+                var gTotal = g.LongCount();
+                var gSent = g.LongCount(x => x.IsSent);
+                var gRead = g.LongCount(x => x.IsRead);
+                return new NotificationTypeItemDto(
+                    g.Key.ToString(),
+                    gTotal,
+                    gSent,
+                    gRead,
+                    gSent == 0 ? 0m : Round((decimal)gRead / gSent * 100m)
+                );
+            })
+            .OrderByDescending(x => x.Total)
+            .ToList();
+
+        var groupedTrend = notifications
+            .GroupBy(x => PeriodStart(x.CreatedAt, f.GroupBy))
+            .ToDictionary(
+                g => g.Key,
+                g => g.LongCount()
+            );
+
+        var periods = BuildPeriods(f);
+        var volumeTrend = new TimeSeriesChartDto(
+            "line",
+            f.GroupBy,
+            new[]
+            {
+                BuildSeries("notificationCount", "Số lượng thông báo tạo mới", "notification", periods, p => groupedTrend.TryGetValue(p, out var v) ? (decimal)v : 0m)
+            }
+        );
+
+        return new NotificationAnalyticsResponse(f.Range, summary, typeBreakdown, volumeTrend);
+    }
+
+    public async Task<IReadOnlyList<PricingCalculationLogDto>> GetPricingLogsAsync(AnalyticsFilterRequest filter, CancellationToken ct)
+    {
+        var f = Normalize(filter);
+
+        var query = _db.PricingCalculationLogs
+            .AsNoTracking()
+            .Where(x => x.CalculatedAt >= f.FromDate && x.CalculatedAt < f.ToDate);
+
+        if (f.StationId.HasValue)
+        {
+            query = query.Where(x => x.StationId == f.StationId.Value);
+        }
+        if (f.ChargerId.HasValue)
+        {
+            query = query.Where(x => x.ChargerId == f.ChargerId.Value);
+        }
+
+        return await query
+            .OrderByDescending(x => x.CalculatedAt)
+            .Select(x => new PricingCalculationLogDto(
+                x.CalculatedAt,
+                x.Station.Name,
+                x.Charger.ChargerCode,
+                x.Charger.DisplayName,
+                x.BasePricePerKwh,
+                x.TimeMultiplier,
+                x.OccupancyMultiplier,
+                x.HolidayMultiplier,
+                x.FinalPricePerKwh,
+                x.OccupancyRate
+            ))
+            .ToListAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<NotificationLogDto>> GetNotificationLogsAsync(AnalyticsFilterRequest filter, CancellationToken ct)
+    {
+        var f = Normalize(filter);
+
+        return await _db.Notifications
+            .AsNoTracking()
+            .Where(x => x.CreatedAt >= f.FromDate && x.CreatedAt < f.ToDate)
+            .OrderByDescending(x => x.CreatedAt)
+            .Select(x => new NotificationLogDto(
+                x.CreatedAt,
+                x.User != null ? x.User.Phone : null,
+                x.User != null ? x.User.FullName : null,
+                x.Title,
+                x.Body,
+                x.Type.ToString(),
+                x.IsSent,
+                x.SentAt,
+                x.IsRead,
+                x.ReadAt
+            ))
+            .ToListAsync(ct);
+    }
 }
+
