@@ -28,10 +28,11 @@ public class StationRepository : IStationRepository
 
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var s = search.Trim().ToLower();
+            var s = search.Trim();
+            var searchPattern = $"%{s}%";
             q = q.Where(x =>
-                x.Name.ToLower().Contains(s) ||
-                x.Address.ToLower().Contains(s));
+                EF.Functions.ILike(EF.Functions.Unaccent(x.Name), EF.Functions.Unaccent(searchPattern)) ||
+                EF.Functions.ILike(EF.Functions.Unaccent(x.Address), EF.Functions.Unaccent(searchPattern)));
         }
 
         if (status.HasValue)

@@ -46,6 +46,7 @@ public class AppDbContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.HasPostgresExtension("unaccent");
         modelBuilder.HasPostgresEnum<UserRole>();
         modelBuilder.HasPostgresEnum<StationStatus>();
         modelBuilder.HasPostgresEnum<WalletTxType>();

@@ -47,6 +47,11 @@ public interface IChargerRepository
     Task<IReadOnlyList<Charger>> GetAllAvailableWithStationAsync(CancellationToken ct);
 
     /// <summary>
+    /// Lấy tất cả charger (bất kể trạng thái) kèm thông tin Station (bao gồm tọa độ Lat/Lng).
+    /// </summary>
+    Task<IReadOnlyList<Charger>> GetAllWithStationAsync(CancellationToken ct);
+
+    /// <summary>
     /// Lấy tất cả charger đang online nhưng đã quá thời gian threshold không gửi heartbeat.
     /// </summary>
     Task<IReadOnlyList<Charger>> GetOfflineChargersAsync(TimeSpan timeoutThreshold, CancellationToken ct);

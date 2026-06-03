@@ -1,6 +1,7 @@
 using Backend.Application.DTOs.Vehicles;
 using Backend.Application.Interfaces;
 using Backend.Domain.Entities;
+using Backend.Domain.Enums;
 using Microsoft.AspNetCore.Http;
 
 namespace Backend.Application.Services;
@@ -222,7 +223,9 @@ public class VehicleService
         var charger = await _chargerRepo.FindByIdAsync(chargerId, ct)
             ?? throw new InvalidOperationException("Trụ sạc không tồn tại.");
 
-        return Compute(vehicle, charger.PricePerKwh, req);
+        bool hasNoAvailableChargers = charger.Status != ChargerStatus.AVAILABLE;
+
+        return Compute(vehicle, charger.PricePerKwh, req, null, hasNoAvailableChargers);
     }
 
     /// <summary>
@@ -263,13 +266,19 @@ public class VehicleService
         var vehicle = await _vehicleRepo.FindByIdAsync(user.VehicleModelId.Value, ct)
             ?? throw new InvalidOperationException("Thông tin xe không còn tồn tại.");
 
-        // Lấy tất cả charger AVAILABLE có tọa độ
+        // Tìm kiếm trạm sạc khả dụng (AVAILABLE) trước
         var chargers = await _chargerRepo.GetAllAvailableWithStationAsync(ct);
-        if (chargers.Count == 0)
-            throw new InvalidOperationException("Hiện tại không có trạm sạc nào khả dụng.");
-
-        // Tìm charger gần nhất trên tuyến đường
         var (nearest, distFromRoute) = FindNearestChargerOnRoute(chargers, req.Waypoints);
+        bool hasNoAvailableChargers = false;
+
+        // Nếu không tìm thấy trạm sạc nào khả dụng trên tuyến đường, tìm kiếm trạm sạc bất kỳ (fallback)
+        if (nearest == null)
+        {
+            var allChargers = await _chargerRepo.GetAllWithStationAsync(ct);
+            (nearest, distFromRoute) = FindNearestChargerOnRoute(allChargers, req.Waypoints);
+            hasNoAvailableChargers = true;
+        }
+
         if (nearest == null)
             throw new InvalidOperationException("Không tìm thấy trạm sạc phù hợp trên tuyến đường.");
 
@@ -287,7 +296,7 @@ public class VehicleService
         );
 
         var calcReq = new JourneyCalcRequest(req.DistanceKm, req.CurrentBatteryPct, req.SafetyBufferPct);
-        return Compute(vehicle, nearest.PricePerKwh, calcReq, suggestion);
+        return Compute(vehicle, nearest.PricePerKwh, calcReq, suggestion, hasNoAvailableChargers);
     }
 
     // =============================================
@@ -346,7 +355,8 @@ public class VehicleService
         VehicleModel vehicle,
         decimal pricePerKwh,
         JourneyCalcRequest req,
-        NearestStationSuggestion? suggestedStation = null)
+        NearestStationSuggestion? suggestedStation = null,
+        bool hasNoAvailableChargers = false)
     {
         if (req.DistanceKm <= 0)
             throw new ArgumentException("Khoảng cách phải lớn hơn 0.");
@@ -382,6 +392,11 @@ public class VehicleService
         else
         {
             message = $"Bạn cần sạc thêm {needToCharge:F1} kWh (~{chargeCost:N0} VND) để đến nơi an toàn với {req.SafetyBufferPct}% pin dự phòng.";
+        }
+
+        if (hasNoAvailableChargers)
+        {
+            message += " (Hiện tại không có trụ sạc nào sẵn sàng)";
         }
 
         return new JourneyCalcResponse(

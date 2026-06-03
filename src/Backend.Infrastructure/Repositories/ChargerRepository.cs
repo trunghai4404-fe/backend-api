@@ -129,6 +129,14 @@ public class ChargerRepository : IChargerRepository
             .AsNoTracking()
             .ToListAsync(ct);
 
+    public async Task<IReadOnlyList<Charger>> GetAllWithStationAsync(CancellationToken ct) =>
+        await _db.Chargers
+            .Include(c => c.Station)
+            .Where(c => c.Station.Lat.HasValue
+                     && c.Station.Lng.HasValue)
+            .AsNoTracking()
+            .ToListAsync(ct);
+
     public async Task<IReadOnlyList<ChargerMonitoringSnapshot>> GetMonitoringSnapshotAsync(CancellationToken ct)
     {
         // Bước 1: lấy latest telemetry Id per charger (subquery)
