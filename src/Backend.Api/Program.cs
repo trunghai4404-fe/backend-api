@@ -1,5 +1,6 @@
 
 using Backend.Infrastructure.Persistence;
+using Backend.Application.DTOs.Auth;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
@@ -167,6 +168,8 @@ builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
 
 builder.Services.Configure<VnPayConfig>(builder.Configuration.GetSection("VnPay"));
 builder.Services.AddScoped<IVnPayService, VnPayService>();
+
+builder.Services.Configure<GoogleAuthOptions>(builder.Configuration.GetSection("Authentication:Google"));
 
 
 // MQTT client singleton

@@ -19,6 +19,7 @@ public class BookingService
     private readonly ChargerQrTokenService _qrTokenService;
     private readonly LoyaltyService _loyalty;
     private readonly ChargingStartGuardService _startGuard;
+    private readonly NotificationService _notificationService;
 
     public BookingService(
         IBookingRepository bookingRepo,
@@ -27,7 +28,8 @@ public class BookingService
         IUnitOfWork uow,
         ChargerQrTokenService qrTokenService,
         LoyaltyService loyalty,
-        ChargingStartGuardService startGuard)
+        ChargingStartGuardService startGuard,
+        NotificationService notificationService)
     {
         _bookingRepo = bookingRepo;
         _chargerRepo = chargerRepo;
@@ -36,6 +38,7 @@ public class BookingService
         _qrTokenService = qrTokenService;
         _loyalty = loyalty;
         _startGuard = startGuard;
+        _notificationService = notificationService;
     }
 
     public async Task<BookingResponse> CreateBookingAsync(
@@ -140,12 +143,34 @@ public class BookingService
             charger.Status = ChargerStatus.AVAILABLE;
 
         await _uow.SaveChangesAsync(ct);
+
+        // Thông báo đẩy: booking hết hạn do người dùng không đến quét QR
+        await _notificationService.SendPushNotificationAsync(
+            booking.UserId,
+            title: "Booking đã hết hạn",
+            body: $"Bạn đã không đến quét QR trong thời gian cho phép. " +
+                  $"Booking {booking.BookingCode}{(charger != null ? $" tại trụ {charger.ChargerCode}" : "")} đã bị hủy tự động. " +
+                  "Tiền cọc không được hoàn do bạn không đến đúng giờ.",
+            type: Backend.Domain.Enums.NotificationType.BOOKING,
+            data: System.Text.Json.JsonSerializer.Serialize(new
+            {
+                bookingId = booking.Id,
+                bookingCode = booking.BookingCode,
+                reason = "EXPIRED"
+            }));
     }
 
-    public async Task HandleChargerFaultAsync(Guid chargerId, CancellationToken ct)
+    /// <summary>
+    /// Hủy booking và hoàn tiền cọc khi charger chuyển sang FAULT hoặc MAINTENANCE.
+    /// Gửi thông báo đẩy với nội dung phù hợp theo lý do.
+    /// </summary>
+    public async Task HandleChargerFaultAsync(Guid chargerId, ChargerStatus chargerStatus, CancellationToken ct)
     {
         var booking = await _bookingRepo.GetRefundableBookingForChargerAsync(chargerId, ct);
         if (booking == null) return;
+
+        var charger = await _chargerRepo.FindByIdAsync(chargerId, ct);
+        var chargerCode = charger?.ChargerCode ?? chargerId.ToString()[..8];
 
         booking.Status = BookingStatus.Cancelled;
 
@@ -158,10 +183,36 @@ public class BookingService
             Amount = booking.BookingFee,
             TxType = WalletTxType.REFUND,
             ReferenceId = booking.BookingCode,
-            Description = $"Hoàn tiền cọc booking: trụ gặp sự cố (Booking {booking.BookingCode})"
+            Description = chargerStatus == ChargerStatus.MAINTENANCE
+                ? $"Hoàn tiền cọc booking: trụ {chargerCode} đang bảo trì (Booking {booking.BookingCode})"
+                : $"Hoàn tiền cọc booking: trụ {chargerCode} gặp sự cố (Booking {booking.BookingCode})"
         }, ct);
 
         await _uow.SaveChangesAsync(ct);
+
+        // Thông báo đẩy: hủy booking + hoàn tiền do trụ không khả dụng
+        var (title, body) = chargerStatus == ChargerStatus.MAINTENANCE
+            ? ("Booking đã bị hủy",
+               $"Trụ sạc {chargerCode} đang được bảo trì. " +
+               $"Booking {booking.BookingCode} đã bị hủy tự động và tiền cọc " +
+               $"{booking.BookingFee:N0} VND đã được hoàn vào ví.")
+            : ("Booking đã bị hủy",
+               $"Trụ sạc {chargerCode} gặp sự cố. " +
+               $"Booking {booking.BookingCode} đã bị hủy tự động và tiền cọc " +
+               $"{booking.BookingFee:N0} VND đã được hoàn vào ví.");
+
+        await _notificationService.SendPushNotificationAsync(
+            booking.UserId,
+            title: title,
+            body: body,
+            type: Backend.Domain.Enums.NotificationType.BOOKING,
+            data: System.Text.Json.JsonSerializer.Serialize(new
+            {
+                bookingId = booking.Id,
+                bookingCode = booking.BookingCode,
+                refundAmount = booking.BookingFee,
+                reason = chargerStatus == ChargerStatus.MAINTENANCE ? "CHARGER_MAINTENANCE" : "CHARGER_FAULT"
+            }));
     }
 
     public async Task<QrScanResponse> ScanQrAsync(Guid userId, QrScanRequest req, CancellationToken ct)

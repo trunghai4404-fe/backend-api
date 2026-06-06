@@ -16,6 +16,9 @@ public interface IUserRepository
 
     Task<bool> EmailExistsForOtherAsync(string email, Guid currentUserId, CancellationToken ct);
     Task<bool> PhoneExistsForOtherAsync(string phone, Guid currentUserId, CancellationToken ct);
+    Task<User?> FindByExternalLoginAsync(string provider, string providerUserId, CancellationToken ct);
+    Task AddExternalLoginAsync(UserExternalLogin externalLogin, CancellationToken ct);
+    Task<bool> HasExternalLoginAsync(Guid userId, string provider, CancellationToken ct);
     Task SaveChangesAsync(CancellationToken ct);
 
     //Admin list

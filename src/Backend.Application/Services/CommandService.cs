@@ -19,6 +19,7 @@ public class CommandService
     private readonly LoyaltyService _loyalty;
     private readonly ChargingStartGuardService _startGuard;
     private readonly PricingService _pricing;
+    private readonly NotificationService _notifications;
 
     public CommandService(
         IUnitOfWork uow,
@@ -31,7 +32,8 @@ public class CommandService
         IRealtimeNotifier notifier,
         LoyaltyService loyalty,
         ChargingStartGuardService startGuard,
-        PricingService pricing)
+        PricingService pricing,
+        NotificationService notifications)
     {
         _uow = uow;
         _sessions = sessions;
@@ -44,6 +46,7 @@ public class CommandService
         _loyalty = loyalty;
         _startGuard = startGuard;
         _pricing = pricing;
+        _notifications = notifications;
     }
 
     public async Task<CommandResponse> QueueAsync(Guid sessionId, CommandType type, CancellationToken ct)
@@ -186,7 +189,12 @@ public class CommandService
                 case CommandType.STOP:
                     session.State = SessionState.STOPPED;
                     session.EndAt ??= DateTime.UtcNow;
-                    charger.Status = ChargerStatus.AVAILABLE;
+
+                    // Chỉ giải phóng charger nếu đang OCCUPIED.
+                    // Nếu admin đã đổi sang FAULT/MAINTENANCE trước khi ACK về,
+                    // giữ nguyên trạng thái đó — không override.
+                    if (charger.Status == ChargerStatus.OCCUPIED)
+                        charger.Status = ChargerStatus.AVAILABLE;
 
                     endedInvoice = await _invoices.FindBySessionIdAsync(session.Id, ct);
                     if (endedInvoice == null)
@@ -223,11 +231,22 @@ public class CommandService
 
                     session.State = SessionState.BILLED;
                     endedAt = session.EndAt;
-                    stopReason = session.TargetAmount.HasValue &&
-                        session.TargetAmount.Value > 0 &&
-                        session.Cost >= session.TargetAmount.Value
-                            ? "TARGET_AMOUNT_REACHED"
-                            : "MANUAL_STOP";
+
+                    // Xác định lý do dừng:
+                    // - Charger đang FAULT      → admin bắt dừng do sự cố
+                    // - Charger đang MAINTENANCE → admin đưa vào bảo trì
+                    // - Cost >= TargetAmount     → đầy pin / đủ tiền
+                    // - Còn lại                  → người dùng bấm STOP thủ công
+                    if (charger.Status == ChargerStatus.FAULT)
+                        stopReason = "CHARGER_FAULT";
+                    else if (charger.Status == ChargerStatus.MAINTENANCE)
+                        stopReason = "CHARGER_MAINTENANCE";
+                    else if (session.TargetAmount.HasValue &&
+                             session.TargetAmount.Value > 0 &&
+                             session.Cost >= session.TargetAmount.Value)
+                        stopReason = "TARGET_AMOUNT_REACHED";
+                    else
+                        stopReason = "MANUAL_STOP";
                     break;
             }
         }
@@ -239,6 +258,7 @@ public class CommandService
 
         if (endedInvoice != null && endedAt.HasValue)
         {
+            // SignalR → mobile đang mở app nhận real-time
             await _notifier.NotifySessionEndedAsync(
                 session.Id,
                 session.State.ToString(),
@@ -250,6 +270,58 @@ public class CommandService
                 endedInvoice.Currency,
                 endedAt.Value,
                 ct);
+
+            // FCM push → chỉ gửi khi trụ sạc lỗi hoặc bảo trì,
+            // vì đây là tình huống bất ngờ — user có thể không mở app.
+            if (stopReason is "CHARGER_FAULT" or "CHARGER_MAINTENANCE")
+            {
+                var pushBody = stopReason == "CHARGER_FAULT"
+                    ? $"Trụ sạc gặp sự cố. Phiên sạc của bạn đã được kết thúc tự động. Tổng chi phí: {endedInvoice.Amount:N0} {endedInvoice.Currency}."
+                    : $"Trụ sạc đang được bảo trì. Phiên sạc của bạn đã được kết thúc tự động. Tổng chi phí: {endedInvoice.Amount:N0} {endedInvoice.Currency}.";
+
+                await _notifications.SendPushNotificationAsync(
+                    session.UserId,
+                    title: "Phiên sạc đã kết thúc",
+                    body: pushBody,
+                    type: NotificationType.SESSION,
+                    data: JsonSerializer.Serialize(new
+                    {
+                        sessionId = session.Id,
+                        invoiceId = endedInvoice.Id,
+                        stopReason
+                    }));
+            }
         }
+    }
+
+    /// <summary>
+    /// Tìm phiên sạc đang RUNNING/PAUSED của charger và publish lệnh STOP lên ESP32 qua MQTT.
+    /// Toàn bộ luồng kết thúc (invoice, BILLED, SignalR, FCM push) được xử lý trong AckAsync
+    /// khi ESP32 gửi ACK trả về — đảm bảo nhất quán với luồng STOP thông thường.
+    /// Lưu ý: ChargerService phải lưu charger.Status = FAULT vào DB TRƯỚC khi gọi method này,
+    /// để AckAsync có thể nhận diện stopReason = "CHARGER_FAULT" qua charger.Status.
+    /// </summary>
+    public async Task ForceStopByFaultAsync(Guid chargerId, CancellationToken ct)
+    {
+        // Tìm phiên sạc đang RUNNING hoặc PAUSED
+        var activeStates = new[] { SessionState.RUNNING, SessionState.PAUSED };
+        ChargingSession? session = null;
+
+        foreach (var state in activeStates)
+        {
+            var (results, _) = await _sessions.SearchAsync(
+                userId: null, chargerId: chargerId,
+                state: state,
+                from: null, to: null,
+                page: 1, pageSize: 1, ct);
+            session = results.FirstOrDefault();
+            if (session != null) break;
+        }
+
+        if (session == null)
+            return; // Không có phiên sạc đang hoạt động — nothing to do
+
+        // Publish STOP command → ESP32 nhận, dừng sạc, gửi ACK → AckAsync xử lý phần còn lại
+        await QueueAsync(session.Id, CommandType.STOP, ct);
     }
 }

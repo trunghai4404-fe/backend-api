@@ -42,6 +42,38 @@ public class AuthController : ControllerBase
         return Ok(new { success = res.Success, data = res.Data, message = res.Message, errorCode = res.ErrorCode });
     }
 
+    [HttpPost("google-login")]
+    public async Task<IActionResult> GoogleLogin([FromBody] GoogleLoginRequest req, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(req.IdToken))
+        {
+            return BadRequest(ApiResponse.Fail("Token Google không được để trống", "REQUIRED_FIELD"));
+        }
+
+        try
+        {
+            var res = await _auth.GoogleLoginAsync(req, ct);
+            if (!res.Success)
+            {
+                if (res.ErrorCode == "ACCOUNT_LOCKED")
+                {
+                    return StatusCode(StatusCodes.Status403Forbidden, res);
+                }
+                if (res.ErrorCode == "EMAIL_NOT_VERIFIED")
+                {
+                    return BadRequest(res);
+                }
+                return Unauthorized(res);
+            }
+            return Ok(new { success = res.Success, data = res.Data, message = res.Message, errorCode = res.ErrorCode });
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[Google Login Endpoint Error]: {ex.Message}");
+            return StatusCode(StatusCodes.Status500InternalServerError, ApiResponse.Fail("Lỗi hệ thống khi xử lý đăng nhập Google", "SERVER_ERROR"));
+        }
+    }
+
     [Authorize]
     [HttpPost("change-password")]
     public async Task<IActionResult> ChangePassword(ChangePasswordRequest req, CancellationToken ct)

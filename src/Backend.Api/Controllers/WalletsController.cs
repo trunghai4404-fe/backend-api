@@ -29,7 +29,18 @@ public class WalletsController : ControllerBase
     [HttpGet("me/transactions")]
     public async Task<IActionResult> GetMyTransactions([FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default)
     {
-        var res = await _wallets.GetMyTransactionsRichAsync(GetUserId(), page, pageSize, ct);
+        var res = await _wallets.GetMyTransactionsSummaryAsync(GetUserId(), page, pageSize, ct);
+        return Ok(ApiResponse.Ok(res));
+    }
+
+    [HttpGet("me/transactions/{id:guid}")]
+    public async Task<IActionResult> GetTransactionDetail(Guid id, CancellationToken ct)
+    {
+        var res = await _wallets.GetTransactionDetailAsync(GetUserId(), id, ct);
+        if (res == null)
+        {
+            return NotFound(ApiResponse.Fail("Không tìm thấy giao dịch", "TRANSACTION_NOT_FOUND"));
+        }
         return Ok(ApiResponse.Ok(res));
     }
 
@@ -68,7 +79,7 @@ public class WalletsController : ControllerBase
         try
         {
             var res = await _wallets.WithdrawAsync(GetUserId(), req, ct);
-            return Ok(ApiResponse.Ok(res, "Rut tien thanh cong"));
+            return Ok(ApiResponse.Ok(res, "Rút tiền thành công"));
         }
         catch (ArgumentException ex)
         {

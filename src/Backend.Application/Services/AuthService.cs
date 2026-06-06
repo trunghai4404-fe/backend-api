@@ -2,6 +2,8 @@ using Backend.Application.DTOs.Auth;
 using Backend.Application.Interfaces;
 using Backend.Domain.Entities;
 using Backend.Domain.Enums;
+using Google.Apis.Auth;
+using Microsoft.Extensions.Options;
 
 namespace Backend.Application.Services;
 
@@ -12,19 +14,31 @@ public class AuthService
     private readonly IPasswordHasher _hasher;
     private readonly IJwtTokenService _jwt;
     private readonly IEmailSender _email;
+    private readonly IUnitOfWork _uow;
+    private readonly IWalletRepository _walletRepo;
+    private readonly ILoyaltyRepository _loyaltyRepo;
+    private readonly GoogleAuthOptions _googleOptions;
 
     public AuthService(
         IUserRepository users,
         IOtpRepository otps,
         IPasswordHasher hasher,
         IJwtTokenService jwt,
-        IEmailSender email)
+        IEmailSender email,
+        IUnitOfWork uow,
+        IWalletRepository walletRepo,
+        ILoyaltyRepository loyaltyRepo,
+        IOptions<GoogleAuthOptions> googleOptions)
     {
         _users = users;
         _otps = otps;
         _hasher = hasher;
         _jwt = jwt;
         _email = email;
+        _uow = uow;
+        _walletRepo = walletRepo;
+        _loyaltyRepo = loyaltyRepo;
+        _googleOptions = googleOptions.Value;
     }
 
     private static string Normalize(string value)
@@ -165,6 +179,172 @@ public class AuthService
         var authResponse = new AuthResponse(token, expiresAt, user.Id.ToString(), roles);
         return LoginResponse.CreateSuccess(authResponse);
     }
+
+    public async Task<LoginResponse> GoogleLoginAsync(GoogleLoginRequest req, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(req.IdToken))
+        {
+            return LoginResponse.CreateFailure("Token Google không được để trống", "REQUIRED_FIELD");
+        }
+
+        GoogleJsonWebSignature.Payload payload;
+        try
+        {
+            var settings = new GoogleJsonWebSignature.ValidationSettings
+            {
+                Audience = new[] { _googleOptions.ClientId }
+            };
+            payload = await GoogleJsonWebSignature.ValidateAsync(req.IdToken, settings);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[Google Verification Error]: {ex.Message}");
+            return LoginResponse.CreateFailure("Token Google không hợp lệ hoặc đã hết hạn", "INVALID_TOKEN");
+        }
+
+        if (payload == null)
+        {
+            return LoginResponse.CreateFailure("Token Google không hợp lệ", "INVALID_TOKEN");
+        }
+
+        if (!payload.EmailVerified)
+        {
+            return LoginResponse.CreateFailure("Tài khoản Google chưa được xác thực email", "EMAIL_NOT_VERIFIED");
+        }
+
+        var email = payload.Email.Trim().ToLower();
+        var providerUserId = payload.Subject;
+
+        // 1. Tìm user theo ProviderUserId trước
+        var user = await _users.FindByExternalLoginAsync("GOOGLE", providerUserId, ct);
+
+        // 2. Nếu không tìm thấy theo ProviderUserId, tìm theo Email
+        if (user == null)
+        {
+            user = await _users.FindByPhoneOrEmailAsync(email, ct);
+        }
+
+        if (user == null)
+        {
+            // Đăng ký mới
+            await _uow.BeginTransactionAsync(ct);
+            try
+            {
+                user = new User
+                {
+                    Id = Guid.NewGuid(),
+                    Email = email,
+                    FullName = payload.Name?.Trim() ?? email,
+                    AvatarUrl = payload.Picture,
+                    PasswordHash = "",
+                    IsVerified = true,
+                    IsActive = true
+                };
+
+                await _users.AddUserAsync(user, ct);
+
+                // Add Role USER
+                await _users.AddUserRoleAsync(new UserRoleMap
+                {
+                    UserId = user.Id,
+                    Role = UserRole.USER
+                }, ct);
+
+                // Add External Login
+                var extLogin = new UserExternalLogin
+                {
+                    Id = Guid.NewGuid(),
+                    UserId = user.Id,
+                    Provider = "GOOGLE",
+                    ProviderUserId = providerUserId,
+                    Email = email
+                };
+                await _users.AddExternalLoginAsync(extLogin, ct);
+
+                // Add Wallet
+                await _walletRepo.GetOrCreateByUserIdAsync(user.Id, ct);
+
+                // Add UserMembership
+                var defaultTier = await _loyaltyRepo.GetDefaultTierAsync(ct);
+                if (defaultTier == null)
+                {
+                    throw new InvalidOperationException("Chưa cấu hình hạng thành viên mặc định.");
+                }
+                var membership = new UserMembership
+                {
+                    Id = Guid.NewGuid(),
+                    UserId = user.Id,
+                    TierId = defaultTier.Id,
+                    TierAchievedAt = DateTimeOffset.UtcNow,
+                    CreatedAt = DateTimeOffset.UtcNow,
+                    UpdatedAt = DateTimeOffset.UtcNow
+                };
+                await _loyaltyRepo.AddUserMembershipAsync(membership, ct);
+
+                await _users.SaveChangesAsync(ct);
+                await _uow.CommitTransactionAsync(ct);
+            }
+            catch (Exception ex)
+            {
+                await _uow.RollbackTransactionAsync(ct);
+                Console.WriteLine($"[Google registration error]: {ex.Message}");
+                throw;
+            }
+        }
+        else
+        {
+            // User đã tồn tại
+            if (!user.IsActive)
+            {
+                return LoginResponse.CreateFailure("Tài khoản đã bị khóa.", "ACCOUNT_LOCKED");
+            }
+
+            bool updated = false;
+
+            // Link Google account nếu chưa link
+            var hasLink = await _users.HasExternalLoginAsync(user.Id, "GOOGLE", ct);
+            if (!hasLink)
+            {
+                var extLogin = new UserExternalLogin
+                {
+                    Id = Guid.NewGuid(),
+                    UserId = user.Id,
+                    Provider = "GOOGLE",
+                    ProviderUserId = providerUserId,
+                    Email = email
+                };
+                await _users.AddExternalLoginAsync(extLogin, ct);
+                updated = true;
+            }
+
+            // Cập nhật avatar/name nếu cần
+            if (string.IsNullOrWhiteSpace(user.AvatarUrl) && !string.IsNullOrWhiteSpace(payload.Picture))
+            {
+                user.AvatarUrl = payload.Picture;
+                updated = true;
+            }
+            if (string.IsNullOrWhiteSpace(user.FullName) && !string.IsNullOrWhiteSpace(payload.Name))
+            {
+                user.FullName = payload.Name.Trim();
+                updated = true;
+            }
+
+            user.LastLoginAt = DateTimeOffset.UtcNow;
+            updated = true;
+
+            if (updated)
+            {
+                await _users.SaveChangesAsync(ct);
+            }
+        }
+
+        var roles = await _users.GetUserRolesAsync(user.Id, ct);
+        var (token, expiresAt) = _jwt.CreateAccessToken(user, roles);
+
+        var authResponse = new AuthResponse(token, expiresAt, user.Id.ToString(), roles);
+        return LoginResponse.CreateSuccess(authResponse);
+    }
+
 
 
 

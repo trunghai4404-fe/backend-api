@@ -176,5 +176,93 @@ public class WalletRepository : IWalletRepository
         return (result, total);
     }
 
+    public async Task<WalletTransactionDetailResponse?> GetTransactionDetailAsync(Guid walletId, Guid txId, CancellationToken ct)
+    {
+        var tx = await _db.WalletTransactions.FirstOrDefaultAsync(t => t.Id == txId && t.WalletId == walletId, ct);
+        if (tx == null)
+            return null;
+
+        Invoice? inv = null;
+        ChargingSession? session = null;
+        Charger? charger = null;
+        Station? station = null;
+
+        if (tx.TxType == WalletTxType.PAYMENT)
+        {
+            static Guid? TryExtractInvoiceId(string? referenceId)
+            {
+                if (referenceId == null || !referenceId.StartsWith("INV-", StringComparison.OrdinalIgnoreCase))
+                    return null;
+                var hexPart = referenceId[4..];
+                return Guid.TryParse(hexPart, out var g) ? g : null;
+            }
+
+            var invId = TryExtractInvoiceId(tx.ReferenceId);
+            if (invId.HasValue)
+            {
+                var invoiceData = await (
+                    from i in _db.Invoices
+                    where i.Id == invId.Value
+                    join s in _db.ChargingSessions on i.SessionId equals s.Id into sj
+                    from s in sj.DefaultIfEmpty()
+                    join c in _db.Chargers on s.ChargerId equals c.Id into cj
+                    from c in cj.DefaultIfEmpty()
+                    join st in _db.Stations on c.StationId equals st.Id into stj
+                    from st in stj.DefaultIfEmpty()
+                    select new
+                    {
+                        Invoice = i,
+                        Session = s,
+                        Charger = c,
+                        Station = st
+                    }
+                ).FirstOrDefaultAsync(ct);
+
+                if (invoiceData != null)
+                {
+                    inv = invoiceData.Invoice;
+                    session = invoiceData.Session;
+                    charger = invoiceData.Charger;
+                    station = invoiceData.Station;
+                }
+            }
+        }
+
+        TransactionSessionDetails? sessionDetails = null;
+        if (session != null)
+        {
+            sessionDetails = new TransactionSessionDetails(
+                session.Id,
+                station?.Name,
+                station?.Address,
+                charger?.DisplayName ?? charger?.ChargerCode,
+                session.EnergyKwh,
+                session.StartAt,
+                session.EndAt
+            );
+        }
+
+        PaymentStatus? paymentStatus = inv == null ? null : inv.Status switch
+        {
+            InvoiceStatus.UNPAID => PaymentStatus.PENDING,
+            InvoiceStatus.PAID => PaymentStatus.SUCCESS,
+            InvoiceStatus.CANCELLED or InvoiceStatus.REFUNDED => PaymentStatus.FAILED,
+            _ => PaymentStatus.PENDING
+        };
+
+        return new WalletTransactionDetailResponse(
+            tx.Id,
+            tx.WalletId,
+            tx.Amount,
+            tx.TxType,
+            tx.ReferenceId,
+            tx.Description,
+            tx.CreatedAt,
+            paymentStatus,
+            inv?.Id,
+            sessionDetails
+        );
+    }
+
     public Task SaveChangesAsync(CancellationToken ct) => _db.SaveChangesAsync(ct);
 }

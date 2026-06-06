@@ -45,6 +45,42 @@ public record RichTransactionResponse(
     PaymentStatus? PaymentStatus  // Trạng thái thanh toán hóa đơn
 );
 
+public record WalletTransactionSummaryResponse(
+    Guid Id,
+    Guid WalletId,
+    decimal Amount,
+    WalletTxType TxType,
+    string? ReferenceId,
+    string? Description,
+    DateTimeOffset CreatedAt,
+    Guid? SessionId,
+    Guid? InvoiceId,
+    PaymentStatus? PaymentStatus
+);
+
+public record WalletTransactionDetailResponse(
+    Guid Id,
+    Guid WalletId,
+    decimal Amount,
+    WalletTxType TxType,
+    string? ReferenceId,
+    string? Description,
+    DateTimeOffset CreatedAt,
+    PaymentStatus? PaymentStatus,
+    Guid? InvoiceId,
+    TransactionSessionDetails? Session
+);
+
+public record TransactionSessionDetails(
+    Guid SessionId,
+    string? StationName,
+    string? StationAddress,
+    string? ChargerName,
+    decimal? EnergyKwh,
+    DateTime? ChargingStartAt,
+    DateTime? ChargingEndAt
+);
+
 public record TopupRequest(
     decimal Amount,
     string? Description

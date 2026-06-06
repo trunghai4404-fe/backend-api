@@ -329,6 +329,7 @@ public class PricingServiceTests
         public Task<WalletTransaction?> FindInvoicePaymentTransactionAsync(Guid userId, Guid invoiceId, CancellationToken ct) => Task.FromResult<WalletTransaction?>(null);
         public Task<(IReadOnlyList<WalletTransaction> items, long total)> GetTransactionsAsync(Guid walletId, int page, int pageSize, CancellationToken ct) => throw new NotImplementedException();
         public Task<(IReadOnlyList<RichTransactionResponse> items, long total)> GetTransactionsRichAsync(Guid walletId, int page, int pageSize, CancellationToken ct) => throw new NotImplementedException();
+        public Task<WalletTransactionDetailResponse?> GetTransactionDetailAsync(Guid walletId, Guid txId, CancellationToken ct) => Task.FromResult<WalletTransactionDetailResponse?>(null);
         public Task SaveChangesAsync(CancellationToken ct) => Task.CompletedTask;
     }
 

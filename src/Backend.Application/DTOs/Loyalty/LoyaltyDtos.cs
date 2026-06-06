@@ -49,7 +49,10 @@ public record UserMembershipDto(
     DateTimeOffset? LastEarnedPointsAt,
     DateTimeOffset? TierAchievedAt,
     DateTimeOffset CreatedAt,
-    DateTimeOffset? UpdatedAt
+    DateTimeOffset? UpdatedAt,
+    string? NextTierName = null,
+    int? NextTierMinPoints = null,
+    int? PointsToNextTier = null
 );
 
 public record UpsertUserMembershipRequest(

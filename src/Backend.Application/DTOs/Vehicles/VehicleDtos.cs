@@ -79,10 +79,13 @@ public record NearestStationSuggestion(
     decimal Lng,
     /// <summary>Khoảng cách từ điểm gần nhất trên tuyến đường đến trạm (km)</summary>
     double DistanceFromRouteKm,
+    /// <summary>Khoảng cách dự kiến dọc tuyến đường từ điểm xuất phát tới trạm (km)</summary>
+    double RouteDistanceKm,
     Guid ChargerId,
     string ChargerCode,
     string? ChargerDisplayName,
-    decimal PricePerKwh
+    decimal PricePerKwh,
+    bool IsReachable
 );
 
 public record JourneyCalcResponse(
@@ -104,6 +107,9 @@ public record JourneyCalcResponse(
     decimal EstimatedChargeCost,    // Chi phí ước tính (VND) tại trụ hiện tại
     bool IsEnoughToContinue,        // true = đủ pin, không cần sạc
     string Message,                 // Thông điệp hiển thị cho người dùng
+    double CurrentTravelDistanceKm, // Khoảng cách có thể di chuyển với pin hiện tại (km)
+    double TravelDistanceWithSafetyBufferKm, // Khoảng cách có thể di chuyển khi giữ buffer an toàn (km)
+    bool IsStationReachable,        // Có trạm sạc gợi ý reachable trên tuyến đường hay không
 
     /// <summary>
     /// Trạm sạc gợi ý gần nhất trên tuyến đường.

@@ -46,6 +46,29 @@ public class UserRepository : IUserRepository
             .ToArrayAsync(ct);
         return roles.Length == 0 ? new[] { "USER" } : roles;
     }
+    public Task<User?> FindByExternalLoginAsync(string provider, string providerUserId, CancellationToken ct)
+    {
+        var prov = provider.Trim().ToUpper();
+        var provId = providerUserId.Trim();
+        return (
+            from el in _db.UserExternalLogins
+            where el.Provider == prov && el.ProviderUserId == provId
+            join u in _db.Users.Include(x => x.Roles) on el.UserId equals u.Id
+            select u
+        ).FirstOrDefaultAsync(ct);
+    }
+
+    public async Task AddExternalLoginAsync(UserExternalLogin externalLogin, CancellationToken ct)
+    {
+        await _db.UserExternalLogins.AddAsync(externalLogin, ct);
+    }
+
+    public Task<bool> HasExternalLoginAsync(Guid userId, string provider, CancellationToken ct)
+    {
+        var prov = provider.Trim().ToUpper();
+        return _db.UserExternalLogins.AnyAsync(x => x.UserId == userId && x.Provider == prov, ct);
+    }
+
     public Task SaveChangesAsync(CancellationToken ct) => _db.SaveChangesAsync(ct);
     public Task<bool> EmailExistsForOtherAsync(string email, Guid currentUserId, CancellationToken ct) =>
     _db.Users.AnyAsync(x => x.Email == email && x.Id != currentUserId, ct);

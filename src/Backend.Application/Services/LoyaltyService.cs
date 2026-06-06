@@ -74,14 +74,29 @@ public class LoyaltyService
     {
         var membership = await GetOrCreateMembershipAsync(userId, ct);
         await _loyalty.SaveChangesAsync(ct);
-        return MapMembership(membership);
+        return await MapMembershipWithNextTierAsync(membership, ct);
     }
 
     public async Task<LoyaltyPagedResult<UserMembershipDto>> SearchMembershipsAsync(Guid? userId, int page, int pageSize, CancellationToken ct)
     {
         (page, pageSize) = NormalizePage(page, pageSize);
         var (items, total) = await _loyalty.SearchMembershipsAsync(userId, page, pageSize, ct);
-        return new LoyaltyPagedResult<UserMembershipDto>(page, pageSize, total, items.Select(MapMembership).ToList());
+        
+        var tiers = await _loyalty.GetMembershipTiersAsync(isActive: true, ct);
+        var mappedItems = items.Select(x => {
+            var nextTier = tiers
+                .Where(t => t.Level > x.Tier.Level)
+                .OrderBy(t => t.Level)
+                .FirstOrDefault();
+            return MapMembership(
+                x,
+                nextTier?.Name,
+                nextTier?.MinLifetimePoints,
+                nextTier != null ? Math.Max(0, nextTier.MinLifetimePoints - x.LifetimePoints) : null
+            );
+        }).ToList();
+
+        return new LoyaltyPagedResult<UserMembershipDto>(page, pageSize, total, mappedItems);
     }
 
     public async Task<UserMembershipDto> UpsertUserMembershipAsync(Guid? id, UpsertUserMembershipRequest req, CancellationToken ct)
@@ -118,7 +133,22 @@ public class LoyaltyService
         membership.TierAchievedAt ??= DateTimeOffset.UtcNow;
 
         await _loyalty.SaveChangesAsync(ct);
-        return MapMembership(membership);
+        return await MapMembershipWithNextTierAsync(membership, ct);
+    }
+
+    private async Task<UserMembershipDto> MapMembershipWithNextTierAsync(UserMembership x, CancellationToken ct)
+    {
+        var tiers = await _loyalty.GetMembershipTiersAsync(isActive: true, ct);
+        var nextTier = tiers
+            .Where(t => t.Level > x.Tier.Level)
+            .OrderBy(t => t.Level)
+            .FirstOrDefault();
+
+        string? nextTierName = nextTier?.Name;
+        int? nextTierMinPoints = nextTier?.MinLifetimePoints;
+        int? pointsToNextTier = nextTier != null ? Math.Max(0, nextTier.MinLifetimePoints - x.LifetimePoints) : null;
+
+        return MapMembership(x, nextTierName, nextTierMinPoints, pointsToNextTier);
     }
 
     public async Task DeleteUserMembershipAsync(Guid id, CancellationToken ct)
@@ -906,10 +936,18 @@ public class LoyaltyService
         x.ChargingDiscountPercent, x.BookingDiscountPercent, x.PriorityBooking,
         x.BenefitDescription, x.IsActive, x.CreatedAt, x.UpdatedAt);
 
-    private static UserMembershipDto MapMembership(UserMembership x) => new(
+    private static UserMembershipDto MapMembership(UserMembership x)
+        => MapMembership(x, null, null, null);
+
+    private static UserMembershipDto MapMembership(
+        UserMembership x,
+        string? nextTierName,
+        int? nextTierMinPoints,
+        int? pointsToNextTier) => new(
         x.Id, x.UserId, MapTier(x.Tier), x.CurrentPoints, x.LifetimePoints,
         x.RedeemedPoints, x.ExpiredPoints, x.LastEarnedPointsAt, x.TierAchievedAt,
-        x.CreatedAt, x.UpdatedAt);
+        x.CreatedAt, x.UpdatedAt,
+        nextTierName, nextTierMinPoints, pointsToNextTier);
 
     private static PointTransactionDto MapPointTransaction(PointTransaction x) => new(
         x.Id, x.UserId, x.MembershipId, x.Type, x.Points, x.BalanceAfter,

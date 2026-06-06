@@ -266,77 +266,180 @@ public class VehicleService
         var vehicle = await _vehicleRepo.FindByIdAsync(user.VehicleModelId.Value, ct)
             ?? throw new InvalidOperationException("Thông tin xe không còn tồn tại.");
 
-        // Tìm kiếm trạm sạc khả dụng (AVAILABLE) trước
-        var chargers = await _chargerRepo.GetAllAvailableWithStationAsync(ct);
-        var (nearest, distFromRoute) = FindNearestChargerOnRoute(chargers, req.Waypoints);
-        bool hasNoAvailableChargers = false;
+        double currentEnergyKwh = vehicle.BatteryCapacityKwh * req.CurrentBatteryPct / 100.0;
+        double maxTravelKm = currentEnergyKwh / vehicle.EnergyConsumptionKwhPerKm;
+        const double maxOffRouteKm = 5.0;
 
-        // Nếu không tìm thấy trạm sạc nào khả dụng trên tuyến đường, tìm kiếm trạm sạc bất kỳ (fallback)
-        if (nearest == null)
-        {
-            var allChargers = await _chargerRepo.GetAllWithStationAsync(ct);
-            (nearest, distFromRoute) = FindNearestChargerOnRoute(allChargers, req.Waypoints);
-            hasNoAvailableChargers = true;
-        }
-
-        if (nearest == null)
-            throw new InvalidOperationException("Không tìm thấy trạm sạc phù hợp trên tuyến đường.");
-
-        var suggestion = new NearestStationSuggestion(
-            StationId: nearest.StationId,
-            StationName: nearest.Station.Name,
-            StationAddress: nearest.Station.Address,
-            Lat: nearest.Station.Lat!.Value,
-            Lng: nearest.Station.Lng!.Value,
-            DistanceFromRouteKm: Math.Round(distFromRoute, 2),
-            ChargerId: nearest.Id,
-            ChargerCode: nearest.ChargerCode,
-            ChargerDisplayName: nearest.DisplayName,
-            PricePerKwh: nearest.PricePerKwh
-        );
+        var chargers = await _chargerRepo.GetAllWithStationAsync(ct);
+        var (nearest, routeDistanceKm, distFromRoute) = FindReachableChargerOnRoute(chargers, req.Waypoints, maxTravelKm, maxOffRouteKm);
 
         var calcReq = new JourneyCalcRequest(req.DistanceKm, req.CurrentBatteryPct, req.SafetyBufferPct);
-        return Compute(vehicle, nearest.PricePerKwh, calcReq, suggestion, hasNoAvailableChargers);
+        var baseResponse = Compute(vehicle, 0, calcReq, null, false, false);
+
+        bool shouldSuggestStation = !baseResponse.IsEnoughToContinue && nearest != null;
+        NearestStationSuggestion? suggestion = null;
+        if (shouldSuggestStation)
+        {
+            suggestion = new NearestStationSuggestion(
+                StationId: nearest!.StationId,
+                StationName: nearest.Station.Name,
+                StationAddress: nearest.Station.Address,
+                Lat: nearest.Station.Lat!.Value,
+                Lng: nearest.Station.Lng!.Value,
+                DistanceFromRouteKm: Math.Round(distFromRoute, 2),
+                RouteDistanceKm: Math.Round(routeDistanceKm, 2),
+                ChargerId: nearest.Id,
+                ChargerCode: nearest.ChargerCode,
+                ChargerDisplayName: nearest.DisplayName,
+                PricePerKwh: nearest.PricePerKwh,
+                IsReachable: true
+            );
+        }
+
+        var response = Compute(vehicle, suggestion?.PricePerKwh ?? 0, calcReq, suggestion, false, shouldSuggestStation);
+
+        // Tính pin còn lại sau khi đến đích
+        double batteryKwh = vehicle.BatteryCapacityKwh;
+        double consumptionRate = vehicle.EnergyConsumptionKwhPerKm;
+        double energyUsedForTrip = req.DistanceKm * consumptionRate;
+        double remainingEnergyAfterTrip = currentEnergyKwh - energyUsedForTrip;
+        double remainingBatteryPctAfterTrip = Math.Max(0, remainingEnergyAfterTrip / batteryKwh * 100.0);
+
+        string message;
+
+        if (response.IsEnoughToContinue)
+        {
+            // ✅ Đủ pin để đi đến đích
+            message = $"Pin hiện tại đủ để di chuyển đến điểm cuối. Quãng đường xe có thể đi được với {req.CurrentBatteryPct}% là {response.CurrentTravelDistanceKm:F0} km. Sau khi đến đích số pin sẽ còn lại: {remainingBatteryPctAfterTrip:F0}%.";
+
+            if (suggestion != null)
+            {
+                message += $" Gợi ý trạm sạc nếu bạn cần sạc pin: {suggestion.StationName}, lệch lộ trình {suggestion.DistanceFromRouteKm:F2} km.";
+            }
+        }
+        else if (req.CurrentBatteryPct == 0)
+        {
+            // ⚠️ Pin trống - không thể di chuyển
+            message = "Pin hiện tại là 0%. Xe không thể di chuyển.";
+
+            if (suggestion != null)
+            {
+                message += $" Trạm sạc gần nhất: {suggestion.StationName}, cách vị trí hiện tại {suggestion.DistanceFromRouteKm:F2} km. Vui lòng sạc pin ngay.";
+            }
+            else
+            {
+                message += " Vui lòng gọi cứu hộ.";
+            }
+        }
+        else
+        {
+            // ❌ Không đủ pin để đi đến đích
+            message = $"Pin hiện tại có thể đủ để di chuyển đến điểm cuối (mà không có dự phòng). Quãng đường xe có thể đi là: {response.CurrentTravelDistanceKm:F0} km. Quãng đường cần di chuyển: {req.DistanceKm:F2} km. Tuy nhiên chúng tôi tính toán đã giữ {req.SafetyBufferPct}% dự phòng đảm bảo an toàn cho người dùng, do đó xe không đủ pin để di chuyển đến điểm cuối.";
+
+            if (suggestion != null)
+            {
+                message += $" Gợi ý trạm sạc: {suggestion!.StationName}, lệch khỏi lộ trình {suggestion.DistanceFromRouteKm:F2} km.";
+            }
+            else
+            {
+                message += " Không tìm được trạm sạc nào xung quanh mà bạn có thể di chuyển đến. Vui lòng gọi cứu hộ.";
+            }
+        }
+
+        response = response with { Message = message };
+
+        return response;
     }
 
     // =============================================
-    // HELPER: Tìm charger gần nhất trên tuyến đường
+    // HELPER: Tìm charger reachable trên tuyến đường
     // =============================================
 
-    /// <summary>
-    /// Với mỗi charger, tính khoảng cách nhỏ nhất từ charger đến bất kỳ segment nào
-    /// trên tuyến đường (polyline). Trả về charger gần nhất và khoảng cách đó (km).
-    /// </summary>
-    private static (Charger? charger, double distKm) FindNearestChargerOnRoute(
+    private static (Charger? charger, double routeDistanceKm, double distFromRouteKm) FindReachableChargerOnRoute(
         IReadOnlyList<Charger> chargers,
-        List<RouteWaypoint> waypoints)
+        List<RouteWaypoint> waypoints,
+        double maxTravelKm,
+        double maxOffRouteKm)
     {
-        Charger? best = null;
-        double bestDist = double.MaxValue;
+        if (waypoints.Count == 0)
+            return (null, 0, 0);
+
+        var cumulativeDistances = new double[waypoints.Count];
+        for (int i = 1; i < waypoints.Count; i++)
+        {
+            cumulativeDistances[i] = cumulativeDistances[i - 1]
+                + HaversineKm(waypoints[i - 1].Lat, waypoints[i - 1].Lng, waypoints[i].Lat, waypoints[i].Lng);
+        }
+
+        // Chia charger thành 2 nhóm: có trụ sẵn sàng/bận vs không
+        Charger? bestWithReadySlot = null;
+        double bestReadyRouteDistance = double.MaxValue;
+        double bestReadyOffRouteDistance = double.MaxValue;
+
+        Charger? bestWithoutReadySlot = null;
+        double bestOtherRouteDistance = double.MaxValue;
+        double bestOtherOffRouteDistance = double.MaxValue;
 
         foreach (var charger in chargers)
         {
+            // Lọc: Station phải ACTIVE, nếu không bỏ qua
+            if (charger.Station.Status != StationStatus.ACTIVE)
+                continue;
+
             double cLat = (double)charger.Station.Lat!.Value;
             double cLng = (double)charger.Station.Lng!.Value;
-
             double minDist = double.MaxValue;
+            int nearestIndex = 0;
 
-            // Tính khoảng cách từ charger đến từng điểm waypoint
-            // (xấp xỉ đủ dùng cho bài toán này – không cần projection lên segment)
-            foreach (var wp in waypoints)
+            for (int i = 0; i < waypoints.Count; i++)
             {
+                var wp = waypoints[i];
                 double d = HaversineKm(cLat, cLng, wp.Lat, wp.Lng);
-                if (d < minDist) minDist = d;
+                if (d < minDist)
+                {
+                    minDist = d;
+                    nearestIndex = i;
+                }
             }
 
-            if (minDist < bestDist)
+            double routeDistance = cumulativeDistances[nearestIndex];
+            if (routeDistance > maxTravelKm || minDist > maxOffRouteKm)
+                continue;
+
+            // Phân loại: trụ sạc có sẵn sàng/bận hay không
+            bool hasReadySlot = charger.Status == ChargerStatus.AVAILABLE || charger.Status == ChargerStatus.OCCUPIED;
+
+            if (hasReadySlot)
             {
-                bestDist = minDist;
-                best = charger;
+                if (routeDistance < bestReadyRouteDistance
+                    || (Math.Abs(routeDistance - bestReadyRouteDistance) < 1e-6 && minDist < bestReadyOffRouteDistance))
+                {
+                    bestWithReadySlot = charger;
+                    bestReadyRouteDistance = routeDistance;
+                    bestReadyOffRouteDistance = minDist;
+                }
+            }
+            else
+            {
+                if (routeDistance < bestOtherRouteDistance
+                    || (Math.Abs(routeDistance - bestOtherRouteDistance) < 1e-6 && minDist < bestOtherOffRouteDistance))
+                {
+                    bestWithoutReadySlot = charger;
+                    bestOtherRouteDistance = routeDistance;
+                    bestOtherOffRouteDistance = minDist;
+                }
             }
         }
 
-        return (best, bestDist);
+        // Ưu tiên charger có trụ sẵn sàng/bận, nếu không có mới dùng charger khác
+        var best = bestWithReadySlot ?? bestWithoutReadySlot;
+        var (bestRoute, bestOffRoute) = bestWithReadySlot != null
+            ? (bestReadyRouteDistance, bestReadyOffRouteDistance)
+            : (bestOtherRouteDistance, bestOtherOffRouteDistance);
+
+        return best == null
+            ? (null, 0, 0)
+            : (best, bestRoute, bestOffRoute);
     }
 
     /// <summary>Haversine formula – khoảng cách đường chim bay giữa 2 tọa độ (km).</summary>
@@ -356,7 +459,8 @@ public class VehicleService
         decimal pricePerKwh,
         JourneyCalcRequest req,
         NearestStationSuggestion? suggestedStation = null,
-        bool hasNoAvailableChargers = false)
+        bool hasNoAvailableChargers = false,
+        bool isStationReachable = false)
     {
         if (req.DistanceKm <= 0)
             throw new ArgumentException("Khoảng cách phải lớn hơn 0.");
@@ -380,6 +484,9 @@ public class VehicleService
 
         // Chi phí ước tính
         decimal chargeCost = Math.Round((decimal)needToCharge * pricePerKwh, 0);
+
+        double currentTravelDistanceKm = currentEnergyKwh / consumptionRate;
+        double travelDistanceWithSafetyBufferKm = Math.Max(0, (currentEnergyKwh - safetyBuffer) / consumptionRate);
 
         // Xây dựng message thân thiện
         string message;
@@ -413,6 +520,9 @@ public class VehicleService
             EstimatedChargeCost: chargeCost,
             IsEnoughToContinue: isEnough,
             Message: message,
+            CurrentTravelDistanceKm: Math.Round(currentTravelDistanceKm, 2),
+            TravelDistanceWithSafetyBufferKm: Math.Round(travelDistanceWithSafetyBufferKm, 2),
+            IsStationReachable: isStationReachable,
             SuggestedStation: suggestedStation
         );
     }

@@ -3,6 +3,7 @@ using Backend.Application.DTOs.Chargers;
 using Backend.Application.Interfaces;
 using Backend.Domain.Entities;
 using Backend.Domain.Enums;
+using System.Text.Json;
 
 namespace Backend.Application.Services;
 
@@ -10,10 +11,22 @@ public class ChargerService
 {
     private readonly IChargerRepository _chargers;
     private readonly IStationRepository _stations;
-    public ChargerService(IChargerRepository charger, IStationRepository station)
+    private readonly CommandService _commandService;
+    private readonly IMqttPublisher _mqttPublisher;
+    private readonly BookingService _bookingService;
+
+    public ChargerService(
+        IChargerRepository charger,
+        IStationRepository station,
+        CommandService commandService,
+        IMqttPublisher mqttPublisher,
+        BookingService bookingService)
     {
         _chargers = charger;
         _stations = station;
+        _commandService = commandService;
+        _mqttPublisher = mqttPublisher;
+        _bookingService = bookingService;
     }
 
     public async Task<PagedResult<ChargerListItem>> ListAsync(
@@ -221,10 +234,54 @@ public class ChargerService
         if (charger.Status == req.Status)
             return;
 
+        // Lưu trạng thái mới vào DB TRƯỚC khi publish bất kỳ lệnh nào.
+        // Đảm bảo AckAsync đọc được đúng trạng thái để xác định stopReason.
         charger.Status = req.Status;
         charger.UpdatedAt = DateTime.UtcNow;
-
         await _chargers.SaveChangesAsync(ct);
+
+        // --- Xử lý theo trạng thái mới ---
+
+        if (req.Status is ChargerStatus.FAULT or ChargerStatus.MAINTENANCE)
+        {
+            // 1. Hủy booking + hoàn tiền cọc + thông báo đẩy cho người dùng
+            await _bookingService.HandleChargerFaultAsync(id, req.Status, ct);
+
+            // 2. Force stop phên sạc đang chạy (nếu có)
+            //    → Queue STOP command → ESP32 nhận, dừng sạc, gửi ACK
+            //    → AckAsync xử lý invoice + SignalR + FCM push
+            await _commandService.ForceStopByFaultAsync(id, ct);
+
+            // 3. Yêu cầu ESP32 tắt QR và dừng ping
+            await PublishChargerStatusUpdateAsync(charger.ChargerCode, req.Status, ct);
+        }
+        else if (req.Status is ChargerStatus.AVAILABLE or ChargerStatus.OFFLINE)
+        {
+            // Thông báo ESP32 hoạt động lại bình thường
+            await PublishChargerStatusUpdateAsync(charger.ChargerCode, req.Status, ct);
+        }
+        // RESERVED: ESP32 vẫn hoạt động bình thường, không cần thông báo riêng
+    }
+
+    /// <summary>
+    /// Publish trạng thái charger lên topic <c>chargers/{code}/status</c>.
+    /// ESP32 dựa vào <c>action</c> để bật/tắt QR display và heartbeat ping.
+    /// </summary>
+    private Task PublishChargerStatusUpdateAsync(string chargerCode, ChargerStatus status, CancellationToken ct)
+    {
+        // DISABLE: FAULT / MAINTENANCE  → ESP32 tắt QR, dừng ping
+        // ENABLE : AVAILABLE / OFFLINE  → ESP32 bật QR, tiếp tục ping
+        var action = status is ChargerStatus.FAULT or ChargerStatus.MAINTENANCE
+            ? "DISABLE"
+            : "ENABLE";
+
+        var payload = JsonSerializer.Serialize(new
+        {
+            action,
+            status = status.ToString()
+        });
+
+        return _mqttPublisher.PublishAsync($"chargers/{chargerCode}/status", payload, ct);
     }
 
     public async Task SoftDeleteAsync(Guid id, CancellationToken ct)

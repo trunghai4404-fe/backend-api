@@ -14,6 +14,7 @@ public class AppDbContext : DbContext
 
     public DbSet<User> Users => Set<User>();
     public DbSet<UserRoleMap> UserRoles => Set<UserRoleMap>();
+    public DbSet<UserExternalLogin> UserExternalLogins => Set<UserExternalLogin>();
     public DbSet<OtpRequest> OtpRequests => Set<OtpRequest>();
     public DbSet<Station> Stations => Set<Station>();
     public DbSet<Charger> Chargers => Set<Charger>();
