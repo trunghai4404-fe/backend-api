@@ -15,6 +15,7 @@ erDiagram
     users ||--o{ user_roles : "has"
     users ||--o{ otp_requests : "requests"
     users ||--o{ user_devices : "uses"
+    users ||--o{ user_external_logins : "has"
 
     %% MODULE 2 & 3: CHARGING STATION INFRASTRUCTURE & IOT SESSIONS
     stations ||--o{ chargers : "contains"
@@ -135,7 +136,22 @@ Lưu trữ FCM Token của thiết bị người dùng phục vụ push notifica
 | `device_os` | `varchar(50)` | Nullable | Hệ điều hành thiết bị (iOS/Android) |
 | `last_used_at` | `timestamptz` | Not Null | Lần cuối thiết bị tương tác |
 
-#### 5. Bảng `vehicle_models` (Dòng xe điện)
+#### 5. Bảng `user_external_logins` (Liên kết đăng nhập bên ngoài)
+Bảng này lưu thông tin kết nối giữa tài khoản người dùng và nhà cung cấp xác thực ngoài, hiện đang được sử dụng cho đăng nhập Google.
+
+| Tên trường | Kiểu dữ liệu (DB) | Ràng buộc | Mô tả |
+| :--- | :--- | :--- | :--- |
+| `id` | `uuid` | PK | Định danh bản ghi liên kết |
+| `user_id` | `uuid` | FK | Tham chiếu đến `users.id` |
+| `provider` | `varchar(50)` | Not Null | Nhà cung cấp bên ngoài: `GOOGLE` |
+| `provider_user_id` | `varchar(255)` | Not Null | ID người dùng bên cung cấp (Google Subject) |
+| `email` | `varchar(255)` | Not Null | Email từ nhà cung cấp xác thực |
+| `created_at` | `timestamptz` | Not Null | Thời điểm tạo liên kết |
+| `updated_at` | `timestamptz` | Nullable | Thời điểm cập nhật liên kết |
+
+> Chú ý: Một user có thể có nhiều external login khác nhau, nhưng mỗi cặp `(provider, provider_user_id)` là duy nhất.
+
+#### 6. Bảng `vehicle_models` (Dòng xe điện)
 Lưu trữ thông số kỹ thuật của các dòng xe phục vụ định tuyến hành trình gợi ý sạc.
 *Kế thừa `BaseEntity` (có `created_at`, `updated_at`).*
 
@@ -578,7 +594,7 @@ Quản lý các thông báo cá nhân hoặc toàn bộ hệ thống (Broadcast)
 | `user_id` | `uuid` | Nullable, FK| Tham chiếu đến `users.id`. Nếu `null`: thông báo toàn hệ thống |
 | `title` | `varchar(255)` | Not Null | Tiêu đề thông báo |
 | `body` | `text` | Not Null | Nội dung chi tiết thông báo |
-| `type` | `varchar(50)` | Not Null | Loại: `SYSTEM`, `PROMOTION`, `SESSION`, `PAYMENT`, `ALERT`, `BOOKING`, `USER` |
+| `type` | `varchar(50)` | Not Null | Loại: `SYSTEM`, `PROMOTION`, `SESSION`, `PAYMENT`, `ALERT`, `BOOKING`, `USER`, `NEARBY_AVAILABLE_STATION` |
 | `data` | `text` | Nullable | Dữ liệu tùy biến đi kèm dạng JSON |
 | `is_sent` | `boolean` | Not Null | Trạng thái đã đẩy qua cổng Firebase FCM hay chưa |
 | `scheduled_at` | `timestamptz` | Nullable | Hẹn giờ gửi thông báo đẩy |
@@ -596,6 +612,50 @@ Bảng trung gian để theo dõi trạng thái đọc đối với các thông 
 | `notification_id` | `uuid` | FK | Tham chiếu đến `notifications.id` (Xóa cascade) |
 | `user_id` | `uuid` | FK | Tham chiếu đến `users.id` (Xóa cascade) |
 | `read_at` | `timestamptz` | Not Null | Thời điểm người dùng đọc thông báo chung |
+
+#### 32. Bảng `user_locations` (Vị trí người dùng)
+Lưu trữ vị trí GPS gần đây nhất của người dùng.
+*Kế thừa `BaseEntity` (có `created_at`, `updated_at`).*
+
+| Tên trường | Kiểu dữ liệu (DB) | Ràng buộc | Mô tả |
+| :--- | :--- | :--- | :--- |
+| `id` | `uuid` | PK | Định danh bản ghi vị trí |
+| `user_id` | `uuid` | Unique, FK | Tham chiếu đến `users.id` (Xóa cascade) |
+| `latitude` | `numeric(10,6)` | Not Null | Vĩ độ |
+| `longitude` | `numeric(10,6)` | Not Null | Kinh độ |
+| `accuracy` | `numeric(10,2)` | Nullable | Độ chính xác GPS (mét) |
+| `source` | `varchar(50)` | Not Null | Nguồn cập nhật: `APP_OPEN`, `LOCATION_UPDATE`, `MANUAL_REFRESH` |
+
+#### 33. Bảng `station_suggestion_logs` (Lịch sử gợi ý trạm sạc)
+Lưu nhật ký gợi ý trạm sạc để tính cooldown chống spam và thống kê mở thông báo.
+*Kế thừa `BaseEntity` (có `created_at`, `updated_at`).*
+
+| Tên trường | Kiểu dữ liệu (DB) | Ràng buộc | Mô tả |
+| :--- | :--- | :--- | :--- |
+| `id` | `uuid` | PK | Định danh log gợi ý |
+| `user_id` | `uuid` | FK | Tham chiếu đến `users.id` (Xóa cascade) |
+| `station_id` | `uuid` | Nullable, FK | Tham chiếu đến `stations.id` (Xóa set null) |
+| `notification_id` | `uuid` | Nullable, FK | Tham chiếu đến `notifications.id` (Xóa set null) |
+| `user_latitude` | `numeric(10,6)` | Not Null | Vĩ độ người dùng khi trigger gợi ý |
+| `user_longitude` | `numeric(10,6)` | Not Null | Kinh độ người dùng khi trigger gợi ý |
+| `distance_km` | `numeric(10,2)` | Not Null | Khoảng cách từ vị trí user đến trạm sạc gợi ý |
+| `available_chargers` | `integer` | Not Null | Số lượng trụ khả dụng lúc gợi ý |
+| `status` | `varchar(50)` | Not Null | Trạng thái gợi ý: `PENDING`, `SENT`, `OPENED`, `DISMISSED`, `FAILED` |
+| `sent_at` | `timestamptz` | Nullable | Thời điểm gửi FCM thành công |
+| `opened_at` | `timestamptz` | Nullable | Thời điểm người dùng mở thông báo |
+
+#### 34. Bảng `user_notification_preferences` (Cấu hình nhận thông báo)
+Lưu cấu hình bật/tắt nhận các nhóm thông báo khác nhau của người dùng.
+*Kế thừa `BaseEntity` (có `created_at`, `updated_at`).*
+
+| Tên trường | Kiểu dữ liệu (DB) | Ràng buộc | Mô tả |
+| :--- | :--- | :--- | :--- |
+| `id` | `uuid` | PK | Định danh cấu hình |
+| `user_id` | `uuid` | Unique, FK | Tham chiếu đến `users.id` (Xóa cascade) |
+| `nearby_station_suggestion_enabled` | `boolean` | Not Null, Default: true | Bật/tắt gợi ý trạm sạc trống gần |
+| `promotion_enabled` | `boolean` | Not Null, Default: true | Bật/tắt thông báo khuyến mại, sự kiện |
+| `session_enabled` | `boolean` | Not Null, Default: true | Bật/tắt thông báo về tiến trình phiên sạc |
+| `payment_enabled` | `boolean` | Not Null, Default: true | Bật/tắt thông báo về hóa đơn và thanh toán |
 
 ---
 
@@ -758,6 +818,11 @@ Dưới đây là chi tiết giá trị số và chuỗi của các Enum sử d�
 | `charging_sessions` | `pricing_calculation_logs`| `pricing_calculation_logs.session_id`| 1 - 0..1 | **Set Null** (Gỡ liên kết session khỏi log tính giá) |
 | `notifications` | `notification_read_statuses`| `notification_read_statuses.notification_id`| 1 - N | **Cascade** (Xóa thông báo sẽ xóa log đã đọc) |
 | `users` | `notification_read_statuses`| `notification_read_statuses.user_id`| 1 - N | **Cascade** (Xóa user sẽ xóa log đã đọc của họ) |
+| `users` | `user_locations` | `user_locations.user_id` | 1 - 1 | **Cascade** (Xóa user sẽ xóa vị trí của họ) |
+| `users` | `user_notification_preferences` | `user_notification_preferences.user_id` | 1 - 1 | **Cascade** (Xóa user sẽ xóa cấu hình thông báo) |
+| `users` | `station_suggestion_logs` | `station_suggestion_logs.user_id` | 1 - N | **Cascade** (Xóa user sẽ xóa lịch sử gợi ý) |
+| `stations` | `station_suggestion_logs` | `station_suggestion_logs.station_id` | 1 - N | **Set Null** (Gỡ liên kết trạm khỏi log gợi ý) |
+| `notifications` | `station_suggestion_logs` | `station_suggestion_logs.notification_id` | 1 - N | **Set Null** (Gỡ liên kết thông báo khỏi log gợi ý) |
 
 ---
 
@@ -767,12 +832,23 @@ Dưới đây là chi tiết giá trị số và chuỗi của các Enum sử d�
 
 ---
 
-### 5.1. Bản Mã DBML Toàn Bộ Hệ Thống (31 bảng có Gom Nhóm)
+### 5.1. Bản Mã DBML Toàn Bộ Hệ Thống (32 bảng có Gom Nhóm)
 
-Đoạn mã này chứa đầy đủ 31 bảng và các TableGroup để dbdiagram.io tự động đóng khung phân nhóm trực quan.
+Đoạn mã này chứa đầy đủ 32 bảng và các TableGroup để dbdiagram.io tự động đóng khung phân nhóm trực quan.
 
 ```dbml
 // Database Markup Language (DBML) cho Smart EV Charging System - Toàn hệ thống
+
+Enum NotificationType {
+  SYSTEM
+  PROMOTION
+  SESSION
+  PAYMENT
+  ALERT
+  BOOKING
+  USER
+  NEARBY_AVAILABLE_STATION
+}
 
 Table users {
   id uuid [pk]
@@ -815,6 +891,16 @@ Table user_devices {
   device_name varchar(255)
   device_os varchar(50)
   last_used_at timestamptz [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz
+}
+
+Table user_external_logins {
+  id uuid [pk]
+  user_id uuid [not null]
+  provider varchar(50) [not null]
+  provider_user_id varchar(255) [not null]
+  email varchar(255) [not null]
   created_at timestamptz [not null]
   updated_at timestamptz
 }
@@ -1175,8 +1261,8 @@ Table notifications {
   user_id uuid
   title varchar(255) [not null]
   body text [not null]
-  type varchar(50) [not null, default: "SYSTEM"]
-  data text
+  type NotificationType [not null, default: "SYSTEM"]
+  data json
   is_sent boolean [not null, default: false]
   scheduled_at timestamptz
   sent_at timestamptz
@@ -1195,11 +1281,50 @@ Table notification_read_statuses {
   updated_at timestamptz
 }
 
+Table user_locations {
+  id uuid [pk]
+  user_id uuid [unique, not null]
+  latitude numeric(10,6) [not null]
+  longitude numeric(10,6) [not null]
+  accuracy numeric(10,2)
+  source varchar(50) [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz
+}
+
+Table station_suggestion_logs {
+  id uuid [pk]
+  user_id uuid [not null]
+  station_id uuid
+  notification_id uuid
+  user_latitude numeric(10,6) [not null]
+  user_longitude numeric(10,6) [not null]
+  distance_km numeric(10,2) [not null]
+  available_chargers integer [not null]
+  status varchar(50) [not null]
+  sent_at timestamptz
+  opened_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz
+}
+
+Table user_notification_preferences {
+  id uuid [pk]
+  user_id uuid [unique, not null]
+  nearby_station_suggestion_enabled boolean [not null, default: true]
+  promotion_enabled boolean [not null, default: true]
+  session_enabled boolean [not null, default: true]
+  payment_enabled boolean [not null, default: true]
+  created_at timestamptz [not null]
+  updated_at timestamptz
+}
+
 // Relationships
 Ref: users.vehicle_model_id > vehicle_models.id [delete: set null]
 Ref: user_roles.user_id > users.id [delete: cascade]
 Ref: otp_requests.user_id > users.id [delete: cascade]
 Ref: user_devices.user_id > users.id [delete: cascade]
+Ref: user_external_logins.user_id > users.id [delete: cascade]
 
 Ref: chargers.station_id > stations.id [delete: restrict]
 Ref: charger_heartbeats.charger_id > chargers.id [delete: restrict]
@@ -1210,15 +1335,15 @@ Ref: bookings.charger_id > chargers.id [delete: restrict]
 
 Ref: charging_telemetry.session_id > charging_sessions.id [delete: restrict]
 Ref: charger_commands.session_id > charging_sessions.id [delete: restrict]
-Ref: invoices.session_id - charging_sessions.id [delete: restrict]
+Ref: invoices.session_id > charging_sessions.id [delete: restrict]
 
 Ref: bookings.user_id > users.id [delete: restrict]
-Ref: Wallets.UserId - users.id [delete: restrict]
+Ref: Wallets.UserId > users.id [delete: restrict]
 Ref: PaymentTransactions.UserId > users.id [delete: restrict]
 Ref: WalletTransactions.WalletId > Wallets.Id [delete: cascade]
 
 Ref: user_memberships.tier_id > membership_tiers.id [delete: restrict]
-Ref: user_memberships.user_id - users.id [delete: cascade]
+Ref: user_memberships.user_id > users.id [delete: cascade]
 Ref: point_transactions.user_id > users.id [delete: cascade]
 Ref: point_transactions.membership_id > user_memberships.id [delete: cascade]
 
@@ -1234,7 +1359,7 @@ Ref: voucher_exchange_options.voucher_template_id > voucher_templates.id [delete
 Ref: voucher_exchange_options.required_tier_id > membership_tiers.id [delete: restrict]
 Ref: voucher_redemptions.exchange_option_id > voucher_exchange_options.id [delete: restrict]
 Ref: voucher_redemptions.user_id > users.id [delete: cascade]
-Ref: voucher_redemptions.user_voucher_id - user_vouchers.id [delete: restrict]
+Ref: voucher_redemptions.user_voucher_id > user_vouchers.id [delete: restrict]
 
 Ref: pricing_time_windows.pricing_rule_id > pricing_rules.id [delete: cascade]
 Ref: pricing_occupancy_rules.pricing_rule_id > pricing_rules.id [delete: cascade]
@@ -1250,12 +1375,18 @@ Ref: pricing_calculation_logs.session_id > charging_sessions.id [delete: set nul
 Ref: notifications.user_id > users.id [delete: cascade]
 Ref: notification_read_statuses.notification_id > notifications.id [delete: cascade]
 Ref: notification_read_statuses.user_id > users.id [delete: cascade]
+Ref: user_locations.user_id > users.id [delete: cascade]
+Ref: user_notification_preferences.user_id > users.id [delete: cascade]
+Ref: station_suggestion_logs.user_id > users.id [delete: cascade]
+Ref: station_suggestion_logs.station_id > stations.id [delete: set null]
+Ref: station_suggestion_logs.notification_id > notifications.id [delete: set null]
 
 TableGroup Users_Authentication {
   users
   user_roles
   otp_requests
   user_devices
+  user_external_logins
   vehicle_models
 }
 
@@ -1301,6 +1432,9 @@ TableGroup Dynamic_Pricing {
 TableGroup Notifications_Module {
   notifications
   notification_read_statuses
+  user_locations
+  station_suggestion_logs
+  user_notification_preferences
 }
 ```
 
@@ -1308,7 +1442,7 @@ TableGroup Notifications_Module {
 
 ### 5.2. DBML Phân Hệ 1: Người Dùng & Xác Thực (Users & Auth)
 
-Bao gồm thông tin tài khoản, vai trò, thiết bị nhận push và dòng xe.
+Bao gồm thông tin tài khoản, vai trò, thiết bị nhận push, liên kết đăng nhập Google và dòng xe.
 
 ```dbml
 Table users {
@@ -1356,6 +1490,16 @@ Table user_devices {
   updated_at timestamptz
 }
 
+Table user_external_logins {
+  id uuid [pk]
+  user_id uuid [not null]
+  provider varchar(50) [not null]
+  provider_user_id varchar(255) [not null]
+  email varchar(255) [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz
+}
+
 Table vehicle_models {
   id uuid [pk]
   brand varchar(100) [not null]
@@ -1372,6 +1516,7 @@ Ref: users.vehicle_model_id > vehicle_models.id [delete: set null]
 Ref: user_roles.user_id > users.id [delete: cascade]
 Ref: otp_requests.user_id > users.id [delete: cascade]
 Ref: user_devices.user_id > users.id [delete: cascade]
+Ref: user_external_logins.user_id > users.id [delete: cascade]
 ```
 
 ---
@@ -1573,9 +1718,9 @@ Table PaymentTransactions {
 
 Ref: bookings.user_id > users.id [delete: restrict]
 Ref: bookings.charger_id > chargers.id [delete: restrict]
-Ref: invoices.session_id - charging_sessions.id [delete: restrict]
+Ref: invoices.session_id > charging_sessions.id [delete: restrict]
 Ref: invoices.user_voucher_id > user_vouchers.id [delete: set null]
-Ref: Wallets.UserId - users.id [delete: restrict]
+Ref: Wallets.UserId > users.id [delete: restrict]
 Ref: WalletTransactions.WalletId > Wallets.Id [delete: cascade]
 Ref: PaymentTransactions.UserId > users.id [delete: restrict]
 ```
@@ -1717,7 +1862,7 @@ Table voucher_redemptions {
 }
 
 Ref: user_memberships.tier_id > membership_tiers.id [delete: restrict]
-Ref: user_memberships.user_id - users.id [delete: cascade]
+Ref: user_memberships.user_id > users.id [delete: cascade]
 Ref: point_transactions.user_id > users.id [delete: cascade]
 Ref: point_transactions.membership_id > user_memberships.id [delete: cascade]
 Ref: voucher_campaigns.voucher_template_id > voucher_templates.id [delete: restrict]
@@ -1730,7 +1875,7 @@ Ref: voucher_exchange_options.voucher_template_id > voucher_templates.id [delete
 Ref: voucher_exchange_options.required_tier_id > membership_tiers.id [delete: restrict]
 Ref: voucher_redemptions.exchange_option_id > voucher_exchange_options.id [delete: restrict]
 Ref: voucher_redemptions.user_id > users.id [delete: cascade]
-Ref: voucher_redemptions.user_voucher_id - user_vouchers.id [delete: restrict]
+Ref: voucher_redemptions.user_voucher_id > user_vouchers.id [delete: restrict]
 ```
 
 ---
@@ -1841,12 +1986,27 @@ Ref: pricing_calculation_logs.session_id > charging_sessions.id [delete: set nul
 
 ### 5.7. DBML Phân Hệ 7: Thông Báo Đẩy (Notifications)
 
-Gồm thông tin thông báo hệ thống và log theo dõi trạng thái đọc tin nhắn chung của khách hàng.
+Gồm thông tin thông báo hệ thống, trạng thái đọc thông báo, cài đặt ưu tiên của người dùng và log gợi ý trạm gần nhất.
 
 ```dbml
+Enum NotificationType {
+  SYSTEM
+  PROMOTION
+  SESSION
+  PAYMENT
+  ALERT
+  BOOKING
+  USER
+  NEARBY_AVAILABLE_STATION
+}
+
 Table users {
   id uuid [pk]
   full_name varchar(255)
+}
+
+Table stations {
+  id uuid [pk]
 }
 
 Table notifications {
@@ -1854,8 +2014,8 @@ Table notifications {
   user_id uuid
   title varchar(255) [not null]
   body text [not null]
-  type varchar(50) [not null, default: "SYSTEM"]
-  data text
+  type NotificationType [not null, default: "SYSTEM"]
+  data json
   is_sent boolean [not null, default: false]
   scheduled_at timestamptz
   sent_at timestamptz
@@ -1874,9 +2034,52 @@ Table notification_read_statuses {
   updated_at timestamptz
 }
 
+Table user_locations {
+  id uuid [pk]
+  user_id uuid [unique, not null]
+  latitude numeric(10,6) [not null]
+  longitude numeric(10,6) [not null]
+  accuracy numeric(10,2)
+  source varchar(50) [not null]
+  created_at timestamptz [not null]
+  updated_at timestamptz
+}
+
+Table station_suggestion_logs {
+  id uuid [pk]
+  user_id uuid [not null]
+  station_id uuid
+  notification_id uuid
+  user_latitude numeric(10,6) [not null]
+  user_longitude numeric(10,6) [not null]
+  distance_km numeric(10,2) [not null]
+  available_chargers integer [not null]
+  status varchar(50) [not null]
+  sent_at timestamptz
+  opened_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz
+}
+
+Table user_notification_preferences {
+  id uuid [pk]
+  user_id uuid [unique, not null]
+  nearby_station_suggestion_enabled boolean [not null, default: true]
+  promotion_enabled boolean [not null, default: true]
+  session_enabled boolean [not null, default: true]
+  payment_enabled boolean [not null, default: true]
+  created_at timestamptz [not null]
+  updated_at timestamptz
+}
+
 Ref: notifications.user_id > users.id [delete: cascade]
 Ref: notification_read_statuses.notification_id > notifications.id [delete: cascade]
 Ref: notification_read_statuses.user_id > users.id [delete: cascade]
+Ref: user_locations.user_id > users.id [delete: cascade]
+Ref: user_notification_preferences.user_id > users.id [delete: cascade]
+Ref: station_suggestion_logs.user_id > users.id [delete: cascade]
+Ref: station_suggestion_logs.station_id > stations.id [delete: set null]
+Ref: station_suggestion_logs.notification_id > notifications.id [delete: set null]
 ```
 
 

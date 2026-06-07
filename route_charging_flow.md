@@ -42,52 +42,62 @@ Chức năng **Sạc theo hành trình** hỗ trợ người dùng xe điện ư
 
 Khi người dùng gửi danh sách các điểm toạ độ của tuyến đường (Waypoints) từ Google Maps Directions API lên hệ thống:
 
-1.  Hệ thống lấy toàn bộ danh sách các trụ sạc đang ở trạng thái sẵn sàng sạc (`AVAILABLE`).
-2.  **Tính khoảng cách ngắn nhất**: Với mỗi trụ sạc, hệ thống tính khoảng cách đường chim bay ngắn nhất từ vị trí trạm sạc (`cLat`, `cLng`) tới bất kỳ điểm nào (`wp`) thuộc tập danh sách tuyến đường (`Waypoints`) thông qua công thức **Haversine**:
-    ```text
-    d = HaversineKm(cLat, cLng, wp.Lat, wp.Lng)
-    ```
-3.  **Lựa chọn**: Chọn trạm sạc có khoảng cách nhỏ nhất tới tuyến đường và trả về gợi ý `suggestedStation` kèm theo khoảng cách lệch tuyến đường (`distanceFromRouteKm`).
+1.  Mobile app gửi yêu cầu tới backend kèm:
+    - `distanceKm`
+    - `currentBatteryPct`
+    - `safetyBufferPct`
+    - `waypoints`
+2.  Hệ thống xác thực user và lấy thông tin xe của user từ database.
+3.  Hệ thống tính năng lượng hiện có trong pin và tổng năng lượng cần cho hành trình:
+    - `currentEnergyKwh`
+    - `energyForTrip`
+    - `safetyBufferKwh`
+    - `requiredEnergyKwh`
+4.  Hệ thống lấy danh sách trụ sạc `AVAILABLE` cùng toạ độ GPS của trạm từ database.
+5.  Với mỗi trụ sạc, hệ thống tính khoảng cách ngắn nhất tới bất kỳ waypoint nào trong tuyến đường bằng công thức Haversine.
+6.  Chọn trạm sạc hợp lệ nhất sao cho:
+    - xa tuyến đường đủ nhỏ nhất
+    - nằm trong giới hạn `maxOffRouteKm`
+    - nằm trong phạm vi đi được theo năng lượng hiện có
+7.  Nếu cần thì hệ thống xây dựng `suggestedStation` kèm:
+    - `StationId`, `StationName`, `StationAddress`
+    - `DistanceFromRouteKm`
+    - `RouteDistanceKm`
+    - `PricePerKwh`
+8.  Hệ thống trả về `JourneyCalcResponse` chứa:
+    - `NeedToChargeKwh`
+    - `EstimatedChargeCost`
+    - `IsEnoughToContinue`
+    - `SuggestedStation` (nếu có)
+    - `Message` thân thiện cho người dùng
 
 ---
 
 ## 3. Biểu Đồ Luồng Hoạt Động (Sequence Diagram)
 
-Kịch bản dưới đây mô tả trường hợp phổ biến: Người dùng đang chuẩn bị đi một hành trình dài và yêu cầu gợi ý trạm sạc thích hợp trên đường đi.
+Kịch bản sau đây mô tả tổng quan 4 thành phần tham gia: Người dùng, Mobile App, Hệ thống, Database.
 
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User as Người dùng (Mobile App)
+    actor User as Người dùng
     participant App as Mobile App
-    participant GoogleMaps as Google Maps Directions API
-    participant VehicleCtrl as Vehicles Controller (Backend)
-    participant VehicleSvc as Vehicle Service (Backend)
-    participant Db as Database (Postgres)
+    participant System as Hệ thống
+    participant DB as Database
 
-    User->>App: Nhập điểm đến, chọn "Tìm trạm sạc trên hành trình"
-    App->>GoogleMaps: Yêu cầu định tuyến (Directions Request)
-    GoogleMaps-->>App: Trả về quãng đường (Distance) và Danh sách tọa độ tuyến đường (Waypoints)
-    
-    App->>VehicleCtrl: POST /api/v1/vehicles/journey-calc (distanceKm, currentBatteryPct, waypoints, safetyBufferPct)
-    VehicleCtrl->>VehicleSvc: CalculateJourneyOnRouteAsync(userId, DTO)
-    
-    VehicleSvc->>Db: Lấy thông tin Xe hiện tại của User (bảng user_memberships / users)
-    Db-->>VehicleSvc: Trả về xe (Brand, Model, batteryCapacityKwh, energyConsumptionKwhPerKm)
-    
-    VehicleSvc->>Db: Lấy danh sách toàn bộ Trụ sạc có trạng thái AVAILABLE kèm toạ độ GPS của trạm
-    Db-->>VehicleSvc: Trả về danh sách Chargers & Stations
-    
-    VehicleSvc->>VehicleSvc: 1. Duyệt danh sách tìm Trạm sạc gần tuyến đường nhất (Haversine)<br/>2. Lấy đơn giá điện (pricePerKwh) của trạm được chọn làm tham chiếu
-    
-    VehicleSvc->>VehicleSvc: Tính toán năng lượng:<br/>1. Tính năng lượng hiện có & Tiêu thụ dự tính<br/>2. Tính lượng điện cần sạc thêm (NeedToChargeKwh)<br/>3. Tính chi phí sạc ước tính (EstimatedChargeCost)
-    
-    VehicleSvc-->>VehicleCtrl: Trả về DTO kết quả JourneyCalcResponse (kèm suggestedStation)
-    VehicleCtrl-->>App: Trả về JSON Response (200 OK)
-    
-    alt Pin đủ đi suốt hành trình (NeedToChargeKwh == 0)
-        App->>User: Hiển thị thông báo "Pin hiện tại đủ đi. Dự kiến còn X% khi tới nơi."
-    else Cần phải sạc thêm (NeedToChargeKwh > 0)
-        App->>User: Hiển thị: 1. Đề xuất sạc X kWh (~Y VND)<br/>2. Tên trạm sạc đề xuất & khoảng cách lệch lộ trình<br/>3. Nút hành động: "Dẫn đường đến trạm sạc" hoặc "Đặt chỗ trước"
+    User->>App: Nhập điểm đến, % pin, waypoint và chế độ an toàn
+    App->>System: POST /api/v1/vehicles/journey-route
+    System->>DB: Lấy user và thông tin xe của user
+    DB-->>System: Trả về dữ liệu user + vehicle model
+    System->>DB: Lấy danh sách trụ sạc AVAILABLE và station GPS
+    DB-->>System: Trả về danh sách chargers và stations
+    System->>System: Tính currentEnergy, requiredEnergy, needToCharge
+    System->>System: Duyệt chargers và tính Haversine với waypoints
+    alt Có trạm phù hợp và cần gợi ý
+        System->>System: Xây dựng suggestedStation và estimated cost
+    else Không cần gợi ý trạm
+        System->>System: Xác định đủ pin hoặc không có trạm phù hợp
     end
+    System-->>App: Trả về JourneyCalcResponse (kèm thông tin gợi ý)
+    App-->>User: Hiển thị kết quả hành trình và gợi ý trạm hoặc thông báo đủ pin
 ```

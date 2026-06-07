@@ -269,6 +269,7 @@ public class PricingServiceTests
         public Task<IReadOnlyList<ChargerMonitoringSnapshot>> GetMonitoringSnapshotAsync(CancellationToken ct) => throw new NotImplementedException();
         public Task<IReadOnlyList<Charger>> GetAllAvailableWithStationAsync(CancellationToken ct) => throw new NotImplementedException();
         public Task<IReadOnlyList<Charger>> GetOfflineChargersAsync(TimeSpan timeoutThreshold, CancellationToken ct) => throw new NotImplementedException();
+        public Task<IReadOnlyList<Charger>> GetAllWithStationAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<Charger>>(new List<Charger> { _charger });
     }
 
     private sealed class FakeCurrentUserService : ICurrentUserService
@@ -361,6 +362,9 @@ public class PricingServiceTests
         public Task<(IReadOnlyList<User> users, long total)> SearchUsersAsync(string? search, bool? isActive, bool? isVerified, int page, int pageSize, CancellationToken ct) => throw new NotImplementedException();
         public Task SetUserActiveAsync(Guid userId, bool isActive, CancellationToken ct) => throw new NotImplementedException();
         public Task ReplaceUserRolesAsync(Guid userId, string[] roles, CancellationToken ct) => throw new NotImplementedException();
+        public Task<User?> FindByExternalLoginAsync(string provider, string providerUserId, CancellationToken ct) => Task.FromResult<User?>(null);
+        public Task AddExternalLoginAsync(UserExternalLogin externalLogin, CancellationToken ct) => Task.CompletedTask;
+        public Task<bool> HasExternalLoginAsync(Guid userId, string provider, CancellationToken ct) => Task.FromResult(false);
     }
 
     private sealed class FakePaymentTransactionRepository : IPaymentTransactionRepository

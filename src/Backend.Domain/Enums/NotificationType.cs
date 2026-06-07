@@ -8,5 +8,6 @@ public enum NotificationType
     PAYMENT,
     ALERT,
     BOOKING,
-    USER
+    USER,
+    NEARBY_AVAILABLE_STATION
 }

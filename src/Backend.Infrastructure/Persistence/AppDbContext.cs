@@ -44,6 +44,9 @@ public class AppDbContext : DbContext
     public DbSet<PricingOccupancyRule> PricingOccupancyRules => Set<PricingOccupancyRule>();
     public DbSet<PricingHoliday> PricingHolidays => Set<PricingHoliday>();
     public DbSet<PricingCalculationLog> PricingCalculationLogs => Set<PricingCalculationLog>();
+    public DbSet<UserLocation> UserLocations => Set<UserLocation>();
+    public DbSet<StationSuggestionLog> StationSuggestionLogs => Set<StationSuggestionLog>();
+    public DbSet<UserNotificationPreference> UserNotificationPreferences => Set<UserNotificationPreference>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

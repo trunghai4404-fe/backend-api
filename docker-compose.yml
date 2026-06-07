@@ -78,6 +78,7 @@ services:
       VnPay__BaseUrl: ${VNPAY_BASE_URL:-https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
       VnPay__ReturnUrl: ${APP_BASE_URL:-https://${APP_DOMAIN}}/api/v1/payments/vnpay-return
       Firebase__ServiceAccountPath: /app/secrets/firebase-service-account.json
+      Authentication__Google__ClientId: ${GOOGLE_CLIENT_ID}
     volumes:
       - sec_backend_images:/app/wwwroot/images
       - ./deploy/secrets/firebase-service-account.json:/app/secrets/firebase-service-account.json:ro
