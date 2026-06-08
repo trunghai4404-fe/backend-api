@@ -28,3 +28,66 @@ topic write chargers/CHG_003/commands/ack
 topic read  chargers/CHG_003/commands
 topic write chargers/CHG_003/qr/request
 topic read chargers/CHG_003/qr/token
+
+# ESP32 CHG_004
+user CHG_004
+topic write chargers/CHG_004/heartbeat
+topic write chargers/CHG_004/telemetry
+topic write chargers/CHG_004/commands/ack
+topic read  chargers/CHG_004/commands
+topic write chargers/CHG_004/qr/request
+topic read chargers/CHG_004/qr/token
+
+# ESP32 CHG_005
+user CHG_005
+topic write chargers/CHG_005/heartbeat
+topic write chargers/CHG_005/telemetry
+topic write chargers/CHG_005/commands/ack
+topic read  chargers/CHG_005/commands
+topic write chargers/CHG_005/qr/request
+topic read chargers/CHG_005/qr/token
+
+# ESP32 CHG_006
+user CHG_006
+topic write chargers/CHG_006/heartbeat
+topic write chargers/CHG_006/telemetry
+topic write chargers/CHG_006/commands/ack
+topic read  chargers/CHG_006/commands
+topic write chargers/CHG_006/qr/request
+topic read chargers/CHG_006/qr/token
+
+# ESP32 CHG_007
+user CHG_007
+topic write chargers/CHG_007/heartbeat
+topic write chargers/CHG_007/telemetry
+topic write chargers/CHG_007/commands/ack
+topic read  chargers/CHG_007/commands
+topic write chargers/CHG_007/qr/request
+topic read chargers/CHG_007/qr/token
+
+# ESP32 CHG_008
+user CHG_008
+topic write chargers/CHG_008/heartbeat
+topic write chargers/CHG_008/telemetry
+topic write chargers/CHG_008/commands/ack
+topic read  chargers/CHG_008/commands
+topic write chargers/CHG_008/qr/request
+topic read chargers/CHG_008/qr/token
+
+# ESP32 CHG_009
+user CHG_009
+topic write chargers/CHG_009/heartbeat
+topic write chargers/CHG_009/telemetry
+topic write chargers/CHG_009/commands/ack
+topic read  chargers/CHG_009/commands
+topic write chargers/CHG_009/qr/request
+topic read chargers/CHG_009/qr/token
+
+# ESP32 CHG_010
+user CHG_010
+topic write chargers/CHG_010/heartbeat
+topic write chargers/CHG_010/telemetry
+topic write chargers/CHG_010/commands/ack
+topic read  chargers/CHG_010/commands
+topic write chargers/CHG_010/qr/request
+topic read chargers/CHG_010/qr/token
