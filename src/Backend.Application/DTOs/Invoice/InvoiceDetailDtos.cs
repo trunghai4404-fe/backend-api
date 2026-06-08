@@ -6,6 +6,8 @@ namespace Backend.Application.DTOs.Invoice;
 public record InvoiceDetailResponse(
     Guid InvoiceId,
     string InvoiceNumber,
+    decimal OriginalAmount,
+    decimal DiscountAmount,
     decimal TotalAmount,
     string Currency,
     InvoiceStatus InvoiceStatus,

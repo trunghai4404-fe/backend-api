@@ -7,6 +7,8 @@ public record InvoiceResponse(
     Guid Id,
     Guid SessionId,
     UserMeResponse User,
+    decimal OriginalAmount,
+    decimal DiscountAmount,
     decimal Amount,
     string Currency,
     InvoiceStatus Status,

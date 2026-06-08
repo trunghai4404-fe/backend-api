@@ -203,6 +203,8 @@ public class InvoiceService
             invoice.Id,
             invoice.SessionId,
             userDto,
+            invoice.OriginalAmount,
+            invoice.DiscountAmount,
             invoice.Amount,
             invoice.Currency,
             invoice.Status,
@@ -310,6 +312,8 @@ public class InvoiceService
         return new InvoiceDetailResponse(
             invoice.Id,
             $"INV-{invoice.Id.ToString("N")[..8].ToUpper()}",
+            invoice.OriginalAmount,
+            invoice.DiscountAmount,
             invoice.Amount,
             invoice.Currency,
             invoice.Status,

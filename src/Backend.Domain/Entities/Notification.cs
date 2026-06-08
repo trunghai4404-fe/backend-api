@@ -13,6 +13,9 @@ public class Notification : BaseEntity
     public string Body { get; set; } = default!;
     public NotificationType Type { get; set; } = NotificationType.SYSTEM;
     public string? Data { get; set; }
+    
+    public Guid? StationId { get; set; }
+    public Station? Station { get; set; }
 
     public bool IsSent { get; set; } = false;
     public DateTimeOffset? ScheduledAt { get; set; }

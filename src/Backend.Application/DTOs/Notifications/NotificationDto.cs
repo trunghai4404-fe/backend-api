@@ -10,7 +10,8 @@ public record NotificationDto(
     string? Data,
     bool IsRead,
     DateTimeOffset? ReadAt,
-    DateTimeOffset CreatedAt
+    DateTimeOffset CreatedAt,
+    Guid? StationId = null
 );
 
 public record PagedResult<T>(

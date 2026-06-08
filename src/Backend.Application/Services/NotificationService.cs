@@ -80,7 +80,8 @@ public class NotificationService
             x.Data,
             x.IsRead,
             x.ReadAt,
-            x.CreatedAt
+            x.CreatedAt,
+            x.StationId
         )).ToList();
 
         return new NotificationDtos.PagedResult<NotificationDtos.NotificationDto>(page, pageSize, total, dtos);

@@ -210,18 +210,20 @@ public class CommandService
                             booking.Status = BookingStatus.Completed;
                         }
 
-                        payableAmount = await _loyalty.ApplyChargingMembershipDiscountAsync(session.UserId, payableAmount, ct);
-                        payableAmount = decimal.Round(payableAmount, 0, MidpointRounding.AwayFromZero);
+                        var originalPayableAmount = payableAmount;
+                        var discountedPayableAmount = await _loyalty.ApplyChargingMembershipDiscountAsync(session.UserId, originalPayableAmount, ct);
+                        discountedPayableAmount = decimal.Round(discountedPayableAmount, 0, MidpointRounding.AwayFromZero);
+                        var membershipDiscount = originalPayableAmount - discountedPayableAmount;
 
-                        var invoiceStatus = payableAmount == 0m ? InvoiceStatus.PAID : InvoiceStatus.UNPAID;
+                        var invoiceStatus = discountedPayableAmount == 0m ? InvoiceStatus.PAID : InvoiceStatus.UNPAID;
                         endedInvoice = new Invoice
                         {
                             Id = Guid.NewGuid(),
                             SessionId = session.Id,
                             UserId = session.UserId,
-                            OriginalAmount = payableAmount,
-                            DiscountAmount = 0m,
-                            Amount = payableAmount,
+                            OriginalAmount = originalPayableAmount,
+                            DiscountAmount = membershipDiscount,
+                            Amount = discountedPayableAmount,
                             Currency = session.Currency,
                             Status = invoiceStatus,
                             PaidAt = invoiceStatus == InvoiceStatus.PAID ? DateTime.UtcNow : null

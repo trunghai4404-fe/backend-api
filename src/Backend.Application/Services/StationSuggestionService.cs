@@ -49,7 +49,7 @@ public class StationSuggestionService : IStationSuggestionService
         _options = options.Value;
     }
 
-    public async Task<UpdateUserLocationResponse> TrySuggestNearbyAvailableStationAsync(Guid userId, decimal latitude, decimal longitude, CancellationToken ct)
+    public async Task<UpdateUserLocationResponse> TrySuggestNearbyAvailableStationAsync(Guid userId, decimal latitude, decimal longitude, CancellationToken ct, bool isManual = false)
     {
         // 1. Check if the suggestion feature is globally enabled
         if (!_options.Enabled)
@@ -94,19 +94,22 @@ public class StationSuggestionService : IStationSuggestionService
         }
 
         // 7. Check cooldown limits (SENT or OPENED)
-        var today = DateTimeOffset.UtcNow.Date;
-        var startOfToday = new DateTimeOffset(today, TimeSpan.Zero);
-        var suggestionsCountToday = await _suggestionLogRepo.GetCountForUserTodayAsync(userId, startOfToday, ct);
-        if (suggestionsCountToday >= _options.MaxSuggestionPerDay)
+        if (!isManual)
         {
-            return NotSent("RATE_LIMITED");
-        }
+            var today = DateTimeOffset.UtcNow.Date;
+            var startOfToday = new DateTimeOffset(today, TimeSpan.Zero);
+            var suggestionsCountToday = await _suggestionLogRepo.GetCountForUserTodayAsync(userId, startOfToday, ct);
+            if (suggestionsCountToday >= _options.MaxSuggestionPerDay)
+            {
+                return NotSent("RATE_LIMITED");
+            }
 
-        var globalCooldownLimit = DateTimeOffset.UtcNow.AddMinutes(-_options.GlobalCooldownMinutes);
-        var logs = await _suggestionLogRepo.GetLogsForUserAsync(userId, globalCooldownLimit, ct);
-        if (logs.Any())
-        {
-            return NotSent("RATE_LIMITED");
+            var globalCooldownLimit = DateTimeOffset.UtcNow.AddMinutes(-_options.GlobalCooldownMinutes);
+            var logs = await _suggestionLogRepo.GetLogsForUserAsync(userId, globalCooldownLimit, ct);
+            if (logs.Any())
+            {
+                return NotSent("RATE_LIMITED");
+            }
         }
 
         // 8. Fetch active stations
@@ -140,7 +143,7 @@ public class StationSuggestionService : IStationSuggestionService
 
         foreach (var candidate in candidateStations)
         {
-            var isStationInCooldown = await _suggestionLogRepo.HasRecentSuggestionForStationAsync(
+            var isStationInCooldown = !isManual && await _suggestionLogRepo.HasRecentSuggestionForStationAsync(
                 userId, candidate.Station.Id, sameStationCooldownLimit, ct);
 
             if (!isStationInCooldown)
@@ -175,6 +178,7 @@ public class StationSuggestionService : IStationSuggestionService
             Body = $"{chosenStation.Name} còn {bestCandidate.AvailableChargers} trụ sạc trống, cách bạn khoảng {distanceKmStr} km.",
             Type = NotificationType.NEARBY_AVAILABLE_STATION,
             IsSent = false,
+            StationId = chosenStation.Id,
             CreatedAt = DateTimeOffset.UtcNow,
             UpdatedAt = DateTimeOffset.UtcNow
         };
@@ -243,11 +247,27 @@ public class StationSuggestionService : IStationSuggestionService
             await _notificationRepo.SaveChangesAsync(ct);
             await _suggestionLogRepo.SaveChangesAsync(ct);
 
+            var topCandidates = isManual
+                ? eligibleCandidates
+                    .OrderBy(x => x.DistanceKm)
+                    .ThenByDescending(x => x.AvailableChargers)
+                    .Take(3)
+                    .Select(x => new StationSuggestionDto
+                    {
+                        StationId = x.Station.Id,
+                        StationName = x.Station.Name,
+                        DistanceKm = (decimal)x.DistanceKm,
+                        AvailableChargers = x.AvailableChargers
+                    })
+                    .ToList()
+                : null;
+
             return new UpdateUserLocationResponse
             {
                 Success = true,
                 SuggestionSent = true,
-                Reason = null
+                Reason = null,
+                SuggestedStations = topCandidates
             };
         }
         else

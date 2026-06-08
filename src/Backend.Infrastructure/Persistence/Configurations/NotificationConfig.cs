@@ -30,7 +30,11 @@ public class NotificationConfig : IEntityTypeConfiguration<Notification>
         b.Property(x => x.CreatedAt).HasColumnName("created_at");
         b.Property(x => x.UpdatedAt).HasColumnName("updated_at");
 
+        b.Property(x => x.StationId).HasColumnName("station_id").IsRequired(false);
+        b.HasOne(x => x.Station).WithMany().HasForeignKey(x => x.StationId).OnDelete(DeleteBehavior.SetNull);
+
         b.HasIndex(x => x.UserId);
+        b.HasIndex(x => x.StationId);
         b.HasIndex(x => new { x.IsSent, x.ScheduledAt });
     }
 

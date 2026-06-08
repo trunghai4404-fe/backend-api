@@ -661,13 +661,28 @@ public class LoyaltyService
         if (req == null && !invoice.UserVoucherId.HasValue)
         {
             EnsureInvoiceOriginalAmount(invoice);
+            var originalAmount = invoice.OriginalAmount;
+            var discountedAmount = await ApplyChargingMembershipDiscountAsync(userId, originalAmount, ct);
+            invoice.DiscountAmount = originalAmount - discountedAmount;
+            invoice.Amount = discountedAmount;
             return;
         }
 
-        var effectiveRequest = req ?? new ApplyVoucherRequest(invoice.UserVoucherId, null);
-        var (voucher, originalAmount, discountAmount, finalAmount) = await ValidateVoucherForInvoiceAsync(userId, invoice, effectiveRequest, ct);
+        if (req == null || (!req.UserVoucherId.HasValue && string.IsNullOrWhiteSpace(req.VoucherCode)))
+        {
+            invoice.UserVoucherId = null;
+            EnsureInvoiceOriginalAmount(invoice);
+            var originalAmount = invoice.OriginalAmount;
+            var discountedAmount = await ApplyChargingMembershipDiscountAsync(userId, originalAmount, ct);
+            invoice.DiscountAmount = originalAmount - discountedAmount;
+            invoice.Amount = discountedAmount;
+            return;
+        }
+
+        var effectiveRequest = req;
+        var (voucher, originalAmountVal, discountAmount, finalAmount) = await ValidateVoucherForInvoiceAsync(userId, invoice, effectiveRequest, ct);
         invoice.UserVoucherId = voucher.Id;
-        invoice.OriginalAmount = originalAmount;
+        invoice.OriginalAmount = originalAmountVal;
         invoice.DiscountAmount = discountAmount;
         invoice.Amount = finalAmount;
     }
@@ -754,16 +769,24 @@ public class LoyaltyService
             throw new InvalidOperationException("Voucher đã hết lượt sử dụng.");
 
         var originalAmount = invoice.OriginalAmount > 0m ? invoice.OriginalAmount : invoice.Amount;
-        if (template.MinInvoiceAmount.HasValue && originalAmount < template.MinInvoiceAmount.Value)
+
+        // Calculate membership discount
+        var discountedByMembership = await ApplyChargingMembershipDiscountAsync(userId, originalAmount, ct);
+        var membershipDiscount = originalAmount - discountedByMembership;
+        var amountAfterMembership = Math.Max(0m, originalAmount - membershipDiscount);
+
+        if (template.MinInvoiceAmount.HasValue && amountAfterMembership < template.MinInvoiceAmount.Value)
             throw new InvalidOperationException($"Hóa đơn tối thiểu {template.MinInvoiceAmount.Value:N0} VND để dùng voucher.");
 
-        var discount = template.DiscountType == VoucherDiscountType.FIXED_AMOUNT
+        var voucherDiscount = template.DiscountType == VoucherDiscountType.FIXED_AMOUNT
             ? template.DiscountValue
-            : CalculatePercentDiscount(originalAmount, template.DiscountValue, template.MaxDiscountAmount);
-        discount = decimal.Round(Math.Min(originalAmount, Math.Max(0m, discount)), 0, MidpointRounding.AwayFromZero);
-        var finalAmount = decimal.Round(Math.Max(0m, originalAmount - discount), 0, MidpointRounding.AwayFromZero);
+            : CalculatePercentDiscount(amountAfterMembership, template.DiscountValue, template.MaxDiscountAmount);
+        voucherDiscount = decimal.Round(Math.Min(amountAfterMembership, Math.Max(0m, voucherDiscount)), 0, MidpointRounding.AwayFromZero);
+        
+        var totalDiscount = membershipDiscount + voucherDiscount;
+        var finalAmount = decimal.Round(Math.Max(0m, originalAmount - totalDiscount), 0, MidpointRounding.AwayFromZero);
 
-        return (voucher, originalAmount, discount, finalAmount);
+        return (voucher, originalAmount, totalDiscount, finalAmount);
     }
 
     private static decimal CalculatePercentDiscount(decimal amount, decimal percent, decimal? maxDiscount)

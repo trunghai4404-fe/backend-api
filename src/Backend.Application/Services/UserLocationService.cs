@@ -39,6 +39,7 @@ public class UserLocationService : IUserLocationService
         var now = DateTimeOffset.UtcNow;
         var location = await _userLocationRepo.FindByUserIdAsync(userId, ct);
         
+        var isManual = request.Source == "MANUAL_REFRESH";
         bool shouldTriggerSuggestion = true;
 
         if (location != null)
@@ -49,7 +50,7 @@ public class UserLocationService : IUserLocationService
 
             var timeDiff = now - (location.UpdatedAt ?? location.CreatedAt);
 
-            if (distanceM < _options.MinMoveDistanceMeters && timeDiff.TotalMinutes < 5)
+            if (!isManual && distanceM < _options.MinMoveDistanceMeters && timeDiff.TotalMinutes < 5)
             {
                 shouldTriggerSuggestion = false;
             }
@@ -78,7 +79,7 @@ public class UserLocationService : IUserLocationService
 
         await _userLocationRepo.SaveChangesAsync(ct);
 
-        if (!shouldTriggerSuggestion)
+        if (!shouldTriggerSuggestion && !isManual)
         {
             return new UpdateUserLocationResponse
             {
@@ -88,7 +89,7 @@ public class UserLocationService : IUserLocationService
             };
         }
 
-        return await _suggestionService.TrySuggestNearbyAvailableStationAsync(userId, request.Latitude, request.Longitude, ct);
+        return await _suggestionService.TrySuggestNearbyAvailableStationAsync(userId, request.Latitude, request.Longitude, ct, isManual);
     }
 
     private double CalculateDistanceMeters(double lat1, double lon1, double lat2, double lon2)
