@@ -28,7 +28,8 @@ using Backend.Infrastructure.Notifications;
 
 var builder = WebApplication.CreateBuilder(args);
 
-var firebaseConfigPath = builder.Configuration["Firebase:ServiceAccountPath"]
+var configuredFirebasePath = builder.Configuration["Firebase:ServiceAccountPath"];
+var firebaseConfigPath = configuredFirebasePath
     ?? Path.Combine(AppContext.BaseDirectory, "firebase-service-account.json");
 
 if (File.Exists(firebaseConfigPath))
@@ -39,20 +40,30 @@ if (File.Exists(firebaseConfigPath))
         {
             FirebaseApp.Create(new AppOptions
             {
-                Credential = GoogleCredential.FromFile(firebaseConfigPath)
+                Credential = CredentialFactory
+                    .FromFile<ServiceAccountCredential>(firebaseConfigPath)
+                    .ToGoogleCredential()
             });
             Console.WriteLine($"Firebase initialized using service account: {firebaseConfigPath}");
         }
     }
     catch (Exception ex)
     {
-        Console.WriteLine($"Failed to initialize FirebaseApp from '{firebaseConfigPath}': {ex.Message}");
+        throw new InvalidOperationException(
+            $"Failed to initialize FirebaseApp from '{firebaseConfigPath}'.",
+            ex);
     }
 }
 else
 {
-    Console.WriteLine($"Firebase service account file not found: {firebaseConfigPath}");
-    Console.WriteLine($"Expected file to be copied into the output folder of Backend.Api.");
+    var message = $"Firebase service account file not found: {firebaseConfigPath}";
+    if (!string.IsNullOrWhiteSpace(configuredFirebasePath))
+    {
+        throw new FileNotFoundException(message, firebaseConfigPath);
+    }
+
+    Console.WriteLine(message);
+    Console.WriteLine("Push notifications are disabled because Firebase:ServiceAccountPath is not configured.");
 }
 
 builder.Services.Configure<MqttOptions>(builder.Configuration.GetSection("Mqtt"));

@@ -12,13 +12,12 @@ services:
     volumes:
       - sec_postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      test: [ "CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}" ]
       interval: 10s
       timeout: 5s
       retries: 10
     networks:
       - sec_net
-    
 
   sec_mosquitto:
     image: eclipse-mosquitto:2
@@ -77,11 +76,11 @@ services:
       VnPay__HashSecret: ${VNPAY_HASH_SECRET}
       VnPay__BaseUrl: ${VNPAY_BASE_URL:-https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
       VnPay__ReturnUrl: ${APP_BASE_URL:-https://${APP_DOMAIN}}/api/v1/payments/vnpay-return
-      Firebase__ServiceAccountPath: /app/secrets/firebase-service-account.json
+      Firebase__ServiceAccountPath: /run/secrets/firebase-service-account.json
       Authentication__Google__ClientId: ${GOOGLE_CLIENT_ID}
     volumes:
       - sec_backend_images:/app/wwwroot/images
-      - ./deploy/secrets/firebase-service-account.json:/app/secrets/firebase-service-account.json:ro
+      - ${FIREBASE_SERVICE_ACCOUNT_FILE:-./deploy/secrets/firebase-service-account.json}:/run/secrets/firebase-service-account.json:ro
     networks:
       - sec_net
 
