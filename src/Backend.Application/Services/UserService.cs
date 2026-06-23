@@ -34,7 +34,8 @@ public class UserService
                 user.VehicleModel.ModelName,
                 user.VehicleModel.BatteryCapacityKwh,
                 user.VehicleModel.EnergyConsumptionKwhPerKm,
-                user.VehicleModel.ImageUrl
+                user.VehicleModel.ImageUrl,
+                user.VehicleModel.IsActive
             );
         }
 

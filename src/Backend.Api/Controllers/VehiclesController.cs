@@ -28,9 +28,11 @@ public class VehiclesController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> GetAll([FromQuery] string? brand, CancellationToken ct)
     {
+        bool includeInactive = User.Identity?.IsAuthenticated == true && User.IsInRole("ADMIN");
+
         var result = string.IsNullOrWhiteSpace(brand)
-            ? await _vehicleService.GetAllVehiclesAsync(ct)
-            : await _vehicleService.GetByBrandAsync(brand, ct);
+            ? await _vehicleService.GetAllVehiclesAsync(includeInactive, ct)
+            : await _vehicleService.GetByBrandAsync(brand, includeInactive, ct);
 
         return Ok(ApiResponse.Ok(result));
     }

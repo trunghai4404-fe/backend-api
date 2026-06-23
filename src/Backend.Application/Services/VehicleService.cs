@@ -32,15 +32,15 @@ public class VehicleService
     // 1. DANH SÁCH XE (Public – không cần đăng nhập)
     // =============================================
 
-    public async Task<IReadOnlyList<VehicleModelResponse>> GetAllVehiclesAsync(CancellationToken ct)
+    public async Task<IReadOnlyList<VehicleModelResponse>> GetAllVehiclesAsync(bool includeInactive, CancellationToken ct)
     {
-        var vehicles = await _vehicleRepo.GetAllActiveAsync(ct);
+        var vehicles = await _vehicleRepo.GetAllAsync(includeInactive, ct);
         return vehicles.Select(Map).ToList();
     }
 
-    public async Task<IReadOnlyList<VehicleModelResponse>> GetByBrandAsync(string brand, CancellationToken ct)
+    public async Task<IReadOnlyList<VehicleModelResponse>> GetByBrandAsync(string brand, bool includeInactive, CancellationToken ct)
     {
-        var vehicles = await _vehicleRepo.GetByBrandAsync(brand, ct);
+        var vehicles = await _vehicleRepo.GetByBrandAsync(brand, includeInactive, ct);
         return vehicles.Select(Map).ToList();
     }
 
@@ -56,6 +56,26 @@ public class VehicleService
         CancellationToken ct)
     {
         ValidateVehicleRequest(req.Brand, req.ModelName, req.BatteryCapacityKwh, req.EnergyConsumptionKwhPerKm);
+
+        var existing = await _vehicleRepo.GetByBrandAndModelNameAsync(req.Brand.Trim(), req.ModelName.Trim(), ct);
+        if (existing != null)
+        {
+            if (existing.IsActive)
+            {
+                throw new ArgumentException("Mẫu xe này đã tồn tại trong hệ thống.");
+            }
+            else
+            {
+                // Reactivate and update specifications
+                existing.BatteryCapacityKwh = req.BatteryCapacityKwh;
+                existing.EnergyConsumptionKwhPerKm = req.EnergyConsumptionKwhPerKm;
+                existing.ImageUrl = string.IsNullOrWhiteSpace(req.ImageUrl) ? null : req.ImageUrl.Trim();
+                existing.IsActive = req.IsActive;
+
+                await _vehicleRepo.SaveChangesAsync(ct);
+                return Map(existing);
+            }
+        }
 
         var model = new VehicleModel
         {
@@ -533,6 +553,7 @@ public class VehicleService
         v.ModelName,
         v.BatteryCapacityKwh,
         v.EnergyConsumptionKwhPerKm,
-        v.ImageUrl
+        v.ImageUrl,
+        v.IsActive
     );
 }

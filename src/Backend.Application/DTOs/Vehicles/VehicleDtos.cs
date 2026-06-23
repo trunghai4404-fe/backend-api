@@ -10,7 +10,8 @@ public record VehicleModelResponse(
     string ModelName,
     double BatteryCapacityKwh,
     double EnergyConsumptionKwhPerKm,
-    string? ImageUrl
+    string? ImageUrl,
+    bool IsActive
 );
 
 /// <summary>Yêu cầu tạo một mẫu xe mới.</summary>

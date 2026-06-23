@@ -89,7 +89,8 @@ public class AdminUserService
             vehicleModel.ModelName,
             vehicleModel.BatteryCapacityKwh,
             vehicleModel.EnergyConsumptionKwhPerKm,
-            vehicleModel.ImageUrl
+            vehicleModel.ImageUrl,
+            vehicleModel.IsActive
         );
     }
 }
