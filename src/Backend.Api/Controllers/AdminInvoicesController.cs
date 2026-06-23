@@ -40,12 +40,6 @@ public class AdminInvoicesController : ControllerBase
         try
         {
             var res = await _invoices.GetInvoiceDetailAsync(id, ct);
-            var userId = GetUserId();
-            if (res.User.UserId != userId)
-            {
-                return StatusCode(StatusCodes.Status403Forbidden, ApiResponse.Fail("Bạn không có quyền truy cập hóa đơn này.", "FORBIDDEN"));
-            }
-
             return Ok(ApiResponse.Ok(res));
         }
         catch (InvalidOperationException ex)
@@ -66,10 +60,5 @@ public class AdminInvoicesController : ControllerBase
         {
             return BadRequest(ApiResponse.Fail(ex.Message, "DELETE_ERROR"));
         }
-    }
-    private Guid GetUserId()
-    {
-        var sub = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
-        return Guid.Parse(sub!);
     }
 }
