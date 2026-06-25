@@ -47,10 +47,11 @@ public class PricingService
 
         if (isDynamic)
         {
+            var localAt = at.ToOffset(TimeSpan.FromHours(7));
             var rules = await _pricing.GetActiveRulesForChargerAsync(stationId, chargerId, at, ct);
             CollectClampRules(rules, ref minPrice, ref maxPrice);
 
-            if (ApplyTimeRule(rules, at, appliedRules) is { } time)
+            if (ApplyTimeRule(rules, localAt, appliedRules) is { } time)
             {
                 timeMultiplier = time.Multiplier;
                 fixedPrice ??= time.FixedPricePerKwh;
@@ -61,7 +62,7 @@ public class PricingService
                 occupancyMultiplier = occupancy.Multiplier;
             }
 
-            if (ApplyHolidayRule(rules, at, appliedRules) is { } holiday)
+            if (ApplyHolidayRule(rules, localAt, appliedRules) is { } holiday)
             {
                 holidayMultiplier = holiday.Multiplier;
                 fixedPrice ??= holiday.FixedPricePerKwh;

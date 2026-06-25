@@ -30,7 +30,7 @@ public class PricingServiceTests
         var service = CreatePricingService(out var pricingRepo, out _);
         pricingRepo.Rules.Add(TimeRule(1.3m, "PEAK"));
 
-        var result = await service.CalculatePriceAsync(_chargerId, _userId, DateTimeOffset.Parse("2026-05-22T18:30:00Z"));
+        var result = await service.CalculatePriceAsync(_chargerId, _userId, DateTimeOffset.Parse("2026-05-22T18:30:00+07:00"));
 
         Assert.Equal(4600m, result.FinalPricePerKwh);
         Assert.Equal(1.3m, result.TimeMultiplier);
@@ -80,7 +80,7 @@ public class PricingServiceTests
         rule.MaxPricePerKwh = 7000m;
         pricingRepo.Rules.Add(rule);
 
-        var result = await service.CalculatePriceAsync(_chargerId, _userId, DateTimeOffset.Parse("2026-05-22T18:30:00Z"));
+        var result = await service.CalculatePriceAsync(_chargerId, _userId, DateTimeOffset.Parse("2026-05-22T18:30:00+07:00"));
 
         Assert.Equal(7000m, result.FinalPricePerKwh);
     }
